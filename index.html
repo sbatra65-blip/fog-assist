@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d0c">
+<title>Fog Assist</title>
+<style>
+:root{color-scheme:dark;--ink:#0b0d0c;--panel:#161a18;--line:#333a36;--text:#f1f3ef;--dim:#a9b2ac;--lamp:#ffd02e;--stop:#ff5a45}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--ink);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+button,select,input{font:inherit;color:inherit}
+button,.file{min-height:48px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+button:focus-visible,select:focus-visible,input:focus-visible,.file:focus-within{outline:3px solid var(--lamp);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--lamp);color:var(--lamp)}
+[hidden]{display:none!important}
+#setup{min-height:100%;max-width:560px;margin:0 auto;padding:max(28px,env(safe-area-inset-top)) 20px 28px;display:flex;flex-direction:column;gap:20px;justify-content:center}
+h1{font-size:2.25rem;line-height:1.1;letter-spacing:-.02em}
+#setup p{color:var(--dim);max-width:52ch}
+#setup .warn{color:var(--text);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:14px 0}
+.primary{background:var(--lamp);border-color:var(--lamp);color:#17130a;font-weight:700;font-size:1.125rem;min-height:60px;width:100%}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1 1 150px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+label.field{display:flex;align-items:center;justify-content:space-between;gap:12px}
+select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--panel) linear-gradient(135deg,transparent 50%,var(--dim) 50%) no-repeat right 12px center/9px 9px;padding-right:32px!important;border:1px solid var(--line);border-radius:8px;padding:0 12px}
+#err{color:var(--stop)!important}
+#drive{position:fixed;inset:0;background:#000;overflow:hidden}
+/* iOS Safari stops decoding a display:none video, so keep it rendered but invisible */
+#vid{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1}
+#drive canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;gap:12px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));pointer-events:none}
+.chip{background:rgba(11,13,12,.82);border-radius:8px;padding:8px 12px;font-weight:600}
+.chip small{display:block;font-weight:400;color:var(--dim)}
+#speed{font-size:1.6rem;line-height:1.1;font-variant-numeric:tabular-nums;text-align:right}
+#speed small{font-size:.8rem}
+#alert{position:absolute;left:50%;top:max(10px,env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:calc(100% - 28px);text-align:center;padding:8px 18px;z-index:1;border-radius:10px;background:var(--lamp);color:#17130a;font-weight:800;font-size:clamp(1.15rem,3.2vw,2rem);line-height:1.15}
+#alert.stop{background:var(--stop);color:#1b0502}
+#bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:rgba(11,13,12,.82)}
+#bar{transition:opacity .2s}#drive.quiet #bar:not(:focus-within){opacity:0;pointer-events:none}
+@media (orientation:portrait){#alert{top:calc(max(10px,env(safe-area-inset-top)) + 76px)}}
+@media (prefers-reduced-motion:reduce){#bar{transition:none}}
+#bar label{flex:1 1 170px;display:flex;align-items:center;gap:10px;min-height:48px}
+#bar input{flex:1;min-width:80px;accent-color:var(--lamp);height:32px}
+</style>
+</head>
+<body>
+<main id="setup">
+  <h1>Fog Assist</h1>
+  <p>Clears haze from your phone camera and calls out vehicles, people and animals ahead.</p>
+  <p class="warn"><strong>This is an aid, not eyes.</strong> It cannot see through dense fog, and it will miss things. Silence does not mean the road is clear. Mount the phone, listen, and keep looking at the road. If you cannot see, pull well off the road and stop.</p>
+  <p id="preview" style="color:#ff5a45">This is only a file preview, so the buttons will not work. Put the page on an https:// address and open that link in Safari.</p>
+  <button class="primary" id="go">Start camera</button>
+  <div class="row">
+    <label class="file">Test with a video<input type="file" id="file" accept="video/*"></label>
+    <button id="demo">Run demo</button>
+  </div>
+  <label class="field" for="lang">Voice language
+    <select id="lang"><option value="en">English</option><option value="hi">हिन्दी</option></select>
+  </label>
+  <p id="model" role="status">Loading object detection…</p>
+  <p id="err" role="alert" hidden></p>
+</main>
+
+<section id="drive" hidden aria-label="Road view">
+  <canvas id="view"></canvas><canvas id="over"></canvas>
+  <div id="top"><div class="chip"><span id="fog">Measuring fog</span><small id="stat"></small></div><div class="chip" id="speed">--<small>km/h</small></div></div>
+  <div id="alert" hidden></div>
+  <div id="bar">
+    <label>Filter <input type="range" id="str" min="0" max="100" value="85" aria-label="Filter strength"></label>
+    <button id="cmp" aria-pressed="false">Compare</button>
+    <button id="mute" aria-pressed="false">Mute</button>
+    <button id="stop">Stop</button>
+  </div>
+</section>
+<video id="vid" playsinline webkit-playsinline muted autoplay aria-hidden="true" tabindex="-1"></video>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id), clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+/* ---------- settings you may want to tune ---------- */
+const CFG={
+  hfov:65,              // camera horizontal field of view in degrees; used for distance
+  assumedKmh:30,        // used for warning distance when GPS has no speed
+  fogSpeedLimit:40,     // km/h; spoken warning above this in dense fog
+  minScore:.45,         // detection confidence
+  lowW:144              // width of the haze map
+};
+$('preview').hidden=true;   // scripts are running, so this is a real browser tab
+if(!navigator.mediaDevices?.getUserMedia){const e=$('err');e.textContent='The live camera is blocked here because this page is not on an https:// address. Upload it to a web host and open that link. The demo and video test still work.';e.hidden=false}
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+$('lang').value=store.get('fa-lang','en');
+$('lang').onchange=()=>store.set('fa-lang',$('lang').value);
+
+/* ---------- objects: typical real height in metres, spoken names ---------- */
+const OBJ={person:[1.65,'Person','व्यक्ति'],bicycle:[1.2,'Bicycle','साइकिल'],motorcycle:[1.3,'Bike','बाइक'],car:[1.5,'Car','कार'],
+ bus:[3,'Bus','बस'],truck:[2.9,'Truck','ट्रक'],cow:[1.4,'Cow','गाय'],dog:[.6,'Dog','कुत्ता'],horse:[1.6,'Animal','जानवर'],
+ sheep:[.8,'Animal','जानवर'],elephant:[2.7,'Animal','जानवर'],train:[3.6,'Train','ट्रेन']};
+const SAY={
+ on:['Fog assist on. Keep your eyes on the road.','फॉग असिस्ट चालू। नज़र सड़क पर रखें।'],
+ brake:['Brake! {o} ahead','ब्रेक! सामने {o}'],
+ near:['{o} ahead, about {d} metres','सामने {o}, करीब {d} मीटर'],
+ dense:['Dense fog. Slow down','घना कोहरा। धीरे चलें'],
+ blind:['Camera cannot see the road','कैमरे को सड़क नहीं दिख रही'],
+ speed:['Too fast for this fog','इस कोहरे में रफ़्तार ज़्यादा है'],
+ frozen:['Camera stopped. Do not rely on alerts','कैमरा रुक गया। अलर्ट पर भरोसा न करें'],
+ nodet:['Object alerts are off','अलर्ट बंद हैं']};
+
+/* ---------- voice and beep ---------- */
+let muted=false,audio,lastSaid={},speakingPri=0,alertTimer;
+function beep(n){ if(muted||!audio)return;
+  for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.16;
+    o.type='square';o.frequency.value=950;g.gain.setValueAtTime(.18,t);g.gain.setValueAtTime(0,t+.1);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.12);} }
+function say(key,pri,vars={},cool=7){
+  const now=performance.now()/1000, id=key+(vars.k||'');
+  if(now-(lastSaid[id]??-99)<cool) return;
+  const synth=window.speechSynthesis, busy=synth&&(synth.speaking||synth.pending);
+  if(busy&&pri<=speakingPri) return;
+  lastSaid[id]=now;
+  const hi=$('lang').value==='hi', text=SAY[key][+hi].replace('{o}',vars.o?.[+hi]??'').replace('{d}',vars.d??'');
+  const el=$('alert'); el.textContent=text; el.className=pri>=3?'stop':''; el.hidden=false;
+  clearTimeout(alertTimer); alertTimer=setTimeout(()=>el.hidden=true,3200);
+  if(pri>=3) beep(3);
+  if(muted||!synth) return;
+  if(busy) synth.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.lang=hi?'hi-IN':'en-IN'; u.rate=1.1;
+  const v=synth.getVoices().find(v=>v.lang.replace('_','-')===u.lang)||synth.getVoices().find(v=>v.lang.startsWith(hi?'hi':'en')); if(v)u.voice=v;
+  speakingPri=pri; u.onend=u.onerror=()=>{speakingPri=0}; synth.speak(u);
+}
+
+/* ---------- haze map: dark channel prior + fast guided filter, on a small copy ---------- */
+const small=document.createElement('canvas'), sctx=small.getContext('2d',{willReadFrequently:true});
+let A=[.85,.85,.85], levels=[0,1], fogScore=0, contrast=1, haze;
+function initHaze(w,h){ small.width=CFG.lowW; small.height=Math.max(32,Math.round(CFG.lowW*h/w));
+  const n=small.width*small.height,f=()=>new Float32Array(n);
+  haze={w:small.width,h:small.height,n,I:f(),d:f(),p:f(),t1:f(),mI:f(),mp:f(),II:f(),Ip:f(),ab:new Float32Array(n*2)};
+  A=[.85,.85,.85];levels=[0,1];fogScore=0;contrast=1; }
+function box(src,dst,r){ const {w,h,t1}=haze;
+  for(let y=0;y<h;y++){let s=0,c=0,o=y*w;for(let x=0;x<=r&&x<w;x++){s+=src[o+x];c++}
+    for(let x=0;x<w;x++){t1[o+x]=s/c; if(x+r+1<w){s+=src[o+x+r+1];c++} if(x-r>=0){s-=src[o+x-r];c--}}}
+  for(let x=0;x<w;x++){let s=0,c=0;for(let y=0;y<=r&&y<h;y++){s+=t1[y*w+x];c++}
+    for(let y=0;y<h;y++){dst[y*w+x]=s/c; if(y+r+1<h){s+=t1[(y+r+1)*w+x];c++} if(y-r>=0){s-=t1[(y-r)*w+x];c--}}} }
+function minF(src,dst,r){ const {w,h,t1}=haze;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=9;for(let k=Math.max(0,x-r),e=Math.min(w-1,x+r);k<=e;k++)m=Math.min(m,src[y*w+k]);t1[y*w+x]=m}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let m=9;for(let k=Math.max(0,y-r),e=Math.min(h-1,y+r);k<=e;k++)m=Math.min(m,t1[k*w+x]);dst[y*w+x]=m} }
+function computeHaze(src){
+  const {w,h,n,I,d,p,mI,mp,II,Ip,ab}=haze; sctx.drawImage(src,0,0,w,h);
+  const px=sctx.getImageData(0,0,w,h).data;
+  for(let i=0,j=0;i<n;i++,j+=4){const r=px[j]/255,g=px[j+1]/255,b=px[j+2]/255;I[i]=.299*r+.587*g+.114*b;d[i]=Math.min(r,g,b)}
+  minF(d,p,3);
+  // fog colour: mean of the haziest 2% of pixels, eased over time so it does not flicker
+  const hist=new Uint32Array(256);for(let i=0;i<n;i++)hist[p[i]*255|0]++;
+  let th=255,acc=0;while(th>0&&(acc+=hist[th])<n*.02)th--;
+  let s=[0,0,0],c=0;for(let i=0;i<n;i++)if((p[i]*255|0)>=th){s[0]+=px[i*4];s[1]+=px[i*4+1];s[2]+=px[i*4+2];c++}
+  for(let k=0;k<3;k++)A[k]+=.12*(clamp(s[k]/c/255,.3,1)-A[k]);
+  // fog score from the band where the road meets the distance
+  const y0=h*.35|0,y1=h*.7|0;let sd=0,sl=0,sq=0,m=0;
+  for(let y=y0;y<y1;y++)for(let x=0;x<w;x++){const i=y*w+x;sd+=p[i];sl+=I[i];sq+=I[i]*I[i];m++}
+  const mean=sl/m,std=Math.sqrt(Math.max(0,sq/m-mean*mean));
+  contrast+=.1*(std-contrast);
+  fogScore+=.1*(clamp((sd/m/(mean+.02)-.45)/.45,0,1)*clamp(1-(std-.03)/.15,0,1)-fogScore);
+  // transmission
+  for(let i=0,j=0;i<n;i++,j+=4)d[i]=Math.min(px[j]/255/A[0],px[j+1]/255/A[1],px[j+2]/255/A[2]);
+  minF(d,p,3); for(let i=0;i<n;i++)p[i]=1-.95*Math.min(1,p[i]);
+  for(let i=0;i<n;i++){II[i]=I[i]*I[i];Ip[i]=I[i]*p[i]}
+  const r=9; box(I,mI,r);box(p,mp,r);box(II,II,r);box(Ip,Ip,r);
+  for(let i=0;i<n;i++){const a=(Ip[i]-mI[i]*mp[i])/(II[i]-mI[i]*mI[i]+.0008);II[i]=a;Ip[i]=mp[i]-a*mI[i]}
+  box(II,II,r);box(Ip,Ip,r);
+  // auto levels, measured on the cleared picture
+  const h2=new Uint32Array(256),k=strength(),Al=.299*A[0]+.587*A[1]+.114*A[2];
+  for(let i=0;i<n;i++){ab[i*2]=II[i];ab[i*2+1]=Ip[i];
+    const t=1+(clamp(II[i]*I[i]+Ip[i],.12,1)-1)*k;h2[clamp((I[i]-Al)/t+Al,0,1)*255|0]++}
+  let lo=0,hi=255;for(acc=0;lo<255&&(acc+=h2[lo])<n*.01;)lo++;for(acc=0;hi>0&&(acc+=h2[hi])<n*.01;)hi--;
+  levels[0]+=.12*(Math.min(lo/255,.35)*k-levels[0]); levels[1]+=.12*(1+(Math.max(hi/255,.55)-1)*k-levels[1]);
+}
+const strength=()=>$('str').value/100;
+
+/* ---------- WebGL ---------- */
+const view=$('view'),over=$('over'),octx=over.getContext('2d');let gl,U,texV,texH;
+const VS=`#version 300 es
+in vec2 p;out vec2 v;void main(){v=vec2(p.x,1.-p.y);gl_Position=vec4(p*2.-1.,0,1);}`;
+const FS=`#version 300 es
+precision highp float;in vec2 v;out vec4 o;uniform sampler2D V,H;uniform vec3 A;uniform vec2 L,px;uniform float k,split;
+const vec3 W=vec3(.299,.587,.114);
+void main(){vec3 c=texture(V,v).rgb;if(v.x<split){o=vec4(c,1);return;}
+vec3 b=(texture(V,v+vec2(px.x,0)).rgb+texture(V,v-vec2(px.x,0)).rgb+texture(V,v+vec2(0,px.y)).rgb+texture(V,v-vec2(0,px.y)).rgb)*.25;
+vec2 h=texture(H,v).rg;float t=mix(1.,clamp(h.x*dot(c,W)+h.y,.12,1.),k);
+vec3 s=mix(c+(c-b)*.5*k,mix(c,b,.6),smoothstep(.6,.2,t));   // sharpen near, denoise where fog is thick
+vec3 J=(s-A)/t+A;J=(J-L.x)/max(L.y-L.x,.2);J=clamp(J,0.,1.);
+J=mix(J,pow(J,vec3(.85)),k);o=vec4(J,1);}`;
+function initGL(){
+  gl=view.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+  if(!gl) throw Error('This browser has no WebGL 2, which the fog filter needs. Try the latest Chrome.');
+  const P=gl.createProgram();
+  for(const [t,s] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const S=gl.createShader(t);gl.shaderSource(S,s);gl.compileShader(S);
+    if(!gl.getShaderParameter(S,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(S));gl.attachShader(P,S)}
+  gl.linkProgram(P);gl.useProgram(P);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW);
+  const a=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+  U=n=>gl.getUniformLocation(P,n);const loc={};for(const n of['V','H','A','L','px','k','split'])loc[n]=U(n);U=loc;
+  const tex=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);
+    for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t};
+  texV=tex();texH=tex();gl.uniform1i(U.V,0);gl.uniform1i(U.H,1);
+}
+view.addEventListener('webglcontextlost',e=>{e.preventDefault();if(running){fatal('The graphics system restarted. Tap Start again.')}});
+const det=document.createElement('canvas'),dctx=det.getContext('2d');
+let compare=false;
+function render(src){
+  gl.viewport(0,0,view.width,view.height);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texV);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texH);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,haze.w,haze.h,0,gl.RG,gl.FLOAT,haze.ab);
+  gl.uniform3fv(U.A,A);gl.uniform2fv(U.L,levels);gl.uniform2f(U.px,1.2/view.width,1.2/view.height);gl.uniform1f(U.k,strength());
+  const draw=s=>{gl.uniform1f(U.split,s);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
+  if(wantDet){draw(0);dctx.drawImage(view,0,0,det.width,det.height)}   // detector always gets the fully cleared picture
+  draw(compare?.5:0);
+}
+
+/* ---------- object detection ---------- */
+let model=null,modelState='loading',wantDet=false,detBusy=false,lastDet=0,boxes=[],tracks=[],detFails=0;
+const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('blocked'));document.head.append(s)});
+(async()=>{try{
+  await load('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
+  await load('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js');
+  model=await cocoSsd.load({base:'lite_mobilenet_v2'});modelState='ready';$('model').textContent='Object detection ready.';
+}catch(e){modelState='off';$('model').textContent='Object detection could not load. The fog filter still works, but there will be no object alerts. Check the internet connection and reload.';}})();
+
+function iou(a,b){const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]),X=Math.min(a[0]+a[2],b[0]+b[2]),Y=Math.min(a[1]+a[3],b[1]+b[3]);
+  const i=Math.max(0,X-x)*Math.max(0,Y-y);return i/(a[2]*a[3]+b[2]*b[3]-i)}
+function onDetections(list,W,H,now){          // boxes are in 0..1 units
+  const f=1/(2*Math.tan(CFG.hfov*Math.PI/360))*W/H; // focal length in picture heights
+  boxes=list.filter(o=>OBJ[o.class]&&o.score>=CFG.minScore).map(o=>({c:o.class,b:o.b,cut:o.b[1]+o.b[3]>.985||o.b[1]<.01}));
+  const next=[];
+  for(const o of boxes){
+    let best=null,bi=.25;for(const t of tracks){const v=iou(t.b,o.b);if(v>bi&&!next.includes(t)){bi=v;best=t}}
+    const t=best||{hits:0,h:o.b[3],hist:[]};
+    t.b=o.b;t.c=o.c;t.hits++;t.seen=now;t.h+=.5*(o.b[3]-t.h);t.hist.push([now,t.h]);while(now-t.hist[0][0]>1.2)t.hist.shift();
+    o.d=t.d=f*OBJ[o.c][0]/t.h;
+    const [t0,h0]=t.hist[0],dt=now-t0;t.ttc=dt>.5&&t.h>h0*1.06&&!o.cut?dt/Math.log(t.h/h0):99;
+    const y=o.b[1]+o.b[3],x=o.b[0]+o.b[2]/2,half=.06+.3*clamp((y-.45)/.55,0,1);
+    o.path=t.path=y>.45&&Math.abs(x-.5)<half+o.b[2]*.25;
+    next.push(t);
+  }
+  tracks=next.concat(tracks.filter(t=>!next.includes(t)&&now-t.seen<.6));
+  const v=(kmh??CFG.assumedKmh)/3.6, warn=Math.max(10,(1.5*v+v*v/10)*1.2);
+  const risk=tracks.filter(t=>t.path&&t.hits>=3&&t.seen===now).sort((a,b)=>a.d-b.d)[0];
+  if(!risk||(kmh!==null&&kmh<4)) return;
+  const o=OBJ[risk.c].slice(1);
+  if(risk.ttc<2.5&&risk.d<45) say('brake',3,{o},3);
+  else if(risk.d<warn) say('near',2,{o,d:Math.max(5,Math.round(risk.d/5)*5),k:risk.c},6);
+}
+async function detect(now){
+  if(demo){onDetections(demo.objects(),16,9,now);return}
+  if(!model||detBusy) return; detBusy=true;
+  try{const r=await model.detect(det,12,CFG.minScore);if(!running)return;detFails=0;
+    onDetections(r.map(o=>({class:o.class,score:o.score,b:[o.bbox[0]/det.width,o.bbox[1]/det.height,o.bbox[2]/det.width,o.bbox[3]/det.height]})),det.width,det.height,now);
+    lastDet=performance.now()/1000;
+  }catch(e){if(++detFails>5){model=null;modelState='off';boxes=[]}}finally{detBusy=false}
+}
+
+/* ---------- demo scene: drawn road, simulated detections ---------- */
+let demo=null;
+function makeDemo(){
+  const c=document.createElement('canvas');c.width=960;c.height=540;const x=c.getContext('2d');let t=0,d=60;
+  const H=250,F=753,cam=1.3,Y=z=>H+F*cam/z,fog=z=>1-Math.exp(-z/16);
+  const mix=(r,g,b,z)=>{const f=fog(z);return`rgb(${r+(205-r)*f|0},${g+(209-g)*f|0},${b+(212-b)*f|0})`};
+  const quad=(xa,xb,z1,z2,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(480+xa*F/z1,Y(z1));x.lineTo(480+xb*F/z1,Y(z1));x.lineTo(480+xb*F/z2,Y(z2));x.lineTo(480+xa*F/z2,Y(z2));x.fill()};
+  return{el:c,step(now){t=now%16;d=t<9?60-t*5.6:t<13?9.6:9.6+(t-13)*18;
+    x.fillStyle='rgb(205,209,212)';x.fillRect(0,0,960,540);
+    for(let z=120;z>3;z*=.93){const n=z*.93;quad(-60,60,z,n,mix(70,88,52,z));quad(-5.2,5.2,z,n,mix(58,60,64,z))}
+    const off=(now*7)%6;
+    for(let z=90-off;z>4;z-=6){quad(-1.95,-1.8,z+2,Math.max(z,3.2),mix(235,235,225,z));
+      for(const s of[-7,7]){const X=480+s*F/z,g=F/z;x.fillStyle=mix(62,48,34,z);x.fillRect(X-.15*g,Y(z)-3.4*g,.3*g,3.4*g);x.fillStyle=mix(34,62,34,z);x.beginPath();x.arc(X,Y(z)-3.9*g,1.5*g,0,7);x.fill()}}
+    const g=F/d,L=480-.85*g,T=Y(d)-1.5*g;x.fillStyle=mix(150,34,30,d);x.fillRect(L,T+.5*g,1.7*g,.8*g);x.fillStyle=mix(110,26,24,d);x.fillRect(L+.2*g,T,1.3*g,.55*g);
+    x.fillStyle=mix(30,38,46,d);x.fillRect(L+.3*g,T+.1*g,1.1*g,.36*g);x.fillStyle=mix(15,15,16,d);x.fillRect(L+.1*g,T+1.25*g,.3*g,.25*g);x.fillRect(L+1.3*g,T+1.25*g,.3*g,.25*g);
+    x.fillStyle=mix(255,70,50,d*.6);x.fillRect(L+.05*g,T+.65*g,.3*g,.18*g);x.fillRect(L+1.35*g,T+.65*g,.3*g,.18*g);
+  },objects(){const g=F/d;return d<45?[{class:'car',score:.8,b:[(480-.85*g)/960,(Y(d)-1.5*g)/540,1.7*g/960,1.5*g/540]}]:[]}};
+}
+
+/* ---------- main loop ---------- */
+let running=false,kmh=null,gpsAt=0,watch=null,lock=null,stream=null,url=null,lastT=-1,lastMove=0,frame=0,fpsT=0,fps=0,denseSince=0,blindSince=0,startAt=0;
+const vid=$('vid');
+function size(w,h){const s=Math.min(1,1280/Math.max(w,h));view.width=over.width=Math.round(w*s);view.height=over.height=Math.round(h*s);
+  const q=480/Math.max(w,h);det.width=Math.round(w*q);det.height=Math.round(h*q);initHaze(w,h)}
+function loop(){
+  if(!running) return; requestAnimationFrame(loop);
+  const now=performance.now()/1000; let src=vid;
+  if(demo){demo.step(now-startAt);src=demo.el;lastMove=now}
+  else{
+    if(vid.readyState<2||!vid.videoWidth){stale(now);return}
+    if(Math.abs(vid.videoWidth/vid.videoHeight-view.width/view.height)>.01)size(vid.videoWidth,vid.videoHeight);
+    if(vid.currentTime===lastT){stale(now);return} lastT=vid.currentTime;lastMove=now}
+  if(frame++%2===0) computeHaze(src);
+  const every=demo?.12:.15; wantDet=!demo&&!!model&&!detBusy&&now-fpsDet>every;
+  try{render(src)}catch(e){fatal(e.message);return}
+  if(demo?now-fpsDet>every:wantDet){fpsDet=now;detect(now)}
+  drawOver();
+  fps++; if(now-fpsT>1){hud(now);fps=0;fpsT=now}
+}
+let fpsDet=0;
+function stale(now){ if(now-lastMove>1.5&&!(vid.ended||vid.paused&&url)){boxes=[];drawOver();$('fog').textContent='Camera stopped';say('frozen',4,{},8)} }
+function hud(now){
+  if(now-gpsAt>6)kmh=null;
+  $('speed').firstChild.textContent=kmh===null?'--':Math.round(kmh);
+  const blind=contrast<.022,dense=fogScore>.55;
+  $('fog').textContent=blind?'Camera cannot see':dense?'Dense fog':fogScore>.25?'Fog':'Light or no fog';
+  $('stat').textContent=(demo?'Demo':modelState==='ready'?'Object alerts on':modelState==='loading'?'Object alerts loading':'Object alerts OFF')+' · '+fps+' fps';
+  blindSince=blind?blindSince||now:0;denseSince=dense?denseSince||now:0;
+  if(now-startAt<4) return;
+  if(blindSince&&now-blindSince>2) say('blind',2,{},20);
+  else if(dense&&kmh>CFG.fogSpeedLimit) say('speed',2,{},15);
+  else if(denseSince&&now-denseSince>2) say('dense',1,{},60);
+  if(!demo&&modelState==='off') say('nodet',2,{},120);
+}
+function drawOver(){
+  const W=over.width,H=over.height,u=Math.max(W,H)/1280;octx.clearRect(0,0,W,H);
+  octx.font=`700 ${30*u}px system-ui`;octx.textBaseline='bottom';
+  for(const o of boxes){const [x,y,w,h]=o.b;octx.lineWidth=(o.path?6:2)*u;octx.strokeStyle=o.path?'#ffd02e':'rgba(241,243,239,.7)';octx.strokeRect(x*W,y*H,w*W,h*H);
+    if(o.path){const s=OBJ[o.c][$('lang').value==='hi'?2:1]+' ~'+Math.round(o.d)+' m',tw=octx.measureText(s).width+16*u,ty=Math.max(38*u,y*H);
+      const tx=clamp(x*W,0,W-tw);octx.fillStyle='#ffd02e';octx.fillRect(tx,ty-38*u,tw,38*u);octx.fillStyle='#17130a';octx.fillText(s,tx+8*u,ty-2*u)}}
+  if(compare){octx.fillStyle='#ffd02e';octx.fillRect(W/2-u,0,2*u,H)}
+}
+
+/* controls fade after 5 s so they do not cover the road; any tap brings them back */
+let quietT;function wake(){$('drive').classList.remove('quiet');clearTimeout(quietT);quietT=setTimeout(()=>{$('bar').contains(document.activeElement)&&document.activeElement.blur();$('drive').classList.add('quiet')},5000)}
+for(const e of['pointerdown','keydown','input'])$('drive').addEventListener(e,wake);
+
+/* ---------- start and stop ---------- */
+async function begin(kind,file){
+  $('err').hidden=true;
+  try{audio??=new (window.AudioContext||webkitAudioContext)();audio.resume()}catch{}
+  lastSaid={};speakingPri=0;say('on',1);           // spoken inside the tap, so phones allow later speech
+  try{
+    if(!gl)initGL();
+    if(kind==='demo'){demo=makeDemo();size(960,540)}
+    else if(kind==='file'){url=URL.createObjectURL(file);vid.srcObject=null;vid.src=url;vid.loop=true;await vid.play();size(vid.videoWidth,vid.videoHeight)}
+    else{
+      if(!navigator.mediaDevices?.getUserMedia)throw Error('The camera needs a secure address. Open this page from an https:// link, not as a saved file.');
+      stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}});
+      stream.getVideoTracks()[0].onended=()=>say('frozen',4,{},8);
+      vid.srcObject=stream;await vid.play();size(vid.videoWidth,vid.videoHeight);
+      if(navigator.geolocation)watch=navigator.geolocation.watchPosition(p=>{if(p.coords.speed!==null){kmh=p.coords.speed*3.6;gpsAt=performance.now()/1000}},()=>{},{enableHighAccuracy:true,maximumAge:1000});
+    }
+  }catch(e){end();const m={NotAllowedError:'Camera permission was refused. Allow the camera in the browser site settings, then tap Start camera.',NotFoundError:'No camera was found on this device.',NotReadableError:'Another app is using the camera. Close it, then tap Start camera.',NotSupportedError:'This video format will not play here. Try an MP4 file.'};
+    showErr(m[e.name]||e.message);return}
+  running=true;boxes=[];tracks=[];lastT=-1;frame=0;fps=0;kmh=null;startAt=lastMove=fpsT=performance.now()/1000;denseSince=blindSince=0;
+  $('setup').hidden=true;$('drive').hidden=false;wake();keepAwake();
+  try{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape')}catch{}
+  requestAnimationFrame(loop);
+}
+async function keepAwake(){try{lock=await navigator.wakeLock?.request('screen')}catch{}}
+document.addEventListener('visibilitychange',()=>{if(running&&!document.hidden){lastMove=performance.now()/1000;keepAwake();vid.srcObject&&vid.play().catch(()=>{})}});
+function end(){running=false;stream?.getTracks().forEach(t=>t.stop());stream=null;vid.pause();vid.srcObject=null;vid.removeAttribute('src');if(url)URL.revokeObjectURL(url);url=null;demo=null;
+  if(watch!==null)navigator.geolocation.clearWatch(watch);watch=null;lock?.release?.();lock=null;window.speechSynthesis?.cancel();$('alert').hidden=true;
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});$('drive').hidden=true;$('setup').hidden=false}
+function showErr(m){$('err').textContent=m;$('err').hidden=false}
+function fatal(m){end();gl=null;showErr(m);beep(3)}
+$('go').onclick=()=>begin('cam');$('demo').onclick=()=>begin('demo');$('stop').onclick=end;
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)begin('file',f)};
+$('cmp').onclick=e=>{compare=!compare;e.currentTarget.setAttribute('aria-pressed',compare)};
+$('mute').onclick=e=>{muted=!muted;e.currentTarget.setAttribute('aria-pressed',muted);e.currentTarget.textContent=muted?'Muted':'Mute';if(muted)window.speechSynthesis?.cancel()};
+</script>
+</body>
+</html>
