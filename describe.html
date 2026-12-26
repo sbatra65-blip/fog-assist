@@ -74,30 +74,30 @@ const STAIR_URLS=[...(location.protocol.startsWith('http')?[new URL('stairs.onnx
 /* ---------- words ---------- */
 const HI={vehicle:'गाड़ी',person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन','fire hydrant':'हाइड्रेंट'};
 const T={
- en:{title:'Describe Around Me',start:'Tap to start',go:'Tap to describe',walk:'Walking',paused:'Paused',pause:'Pause',every:'While walking, speak every',steps:n=>n+' steps',cal:'Set distance',resume:'Automatic speaking on.',pausedSay:'Automatic speaking paused. Swipe down, or press Pause, to turn it on again.',
-  st:{up:'Stairs going up',down:'Stairs going down',any:'Stairs'},stNow:'Careful. Stairs ahead.',stStop:'Stop. Stairs going down, very close.',
-  very:n=>'Stop. '+n+' very close ahead.',mv:{come:'coming towards you',go:'going away',lr:'moving left to right',rl:'moving right to left'},alert:(n,d)=>'Careful. '+n+' coming, '+d+'.',near:(n,m)=>n+' ahead, '+m+'.',noMotion:'I cannot sense your steps, because motion access is off. I will speak every 8 seconds instead.',
+ en:{title:'Describe Around Me',start:'Tap to start',go:'Tap to describe',walk:'Walking',paused:'Paused',pause:'Pause',every:'While walking, speak every',steps:n=>n+' steps',cal:'Set distance',resume:'Speaking on.',pausedSay:'Paused.',
+  st:{up:'Stairs up',down:'Stairs down',maybe:'Stairs, maybe down',any:'Stairs'},stNow:'Stairs ahead.',stStop:'Stop. Stairs down.',
+  very:n=>'Stop. '+n+'.',mv:{come:'coming',go:'leaving',lr:'crossing',rl:'crossing'},alert:(n,d)=>n+' coming, '+d+'.',noMotion:'Motion access is off. Speaking by time.',
   calAsk:'For a sighted helper. Stand exactly 2 metres from a wall that has things on it, such as a door or pictures. Hold the phone upright and press Set distance again.',calOk:'Distance set for this phone.',calBad:'That reading was not steady. Move so the wall fills the picture, and try again.',
   busy:'Looking…',again:'Repeat',beep:'Beeps',stop:'Stop',last:'Last description',lang:'Language',voice:'Speak using',photo:'Test with a photo',
   w1:'Use this with your white cane or guide dog, never instead of them.',
   w2:'It misses things, and what it says is about 2 seconds old, so walk slowly. It only sees what is in front of the camera, never behind you. It can miss stairs, and it cannot find single steps, open drains, potholes, glass or water. If it says nothing about something, that does not mean the way is clear. Do not use it to decide when to cross a road.',
-  dir:['left','ahead','right'],m:n=>n<1?'less than 1 metre':n>6?'more than 6 metres':'about '+n+(n===1?' metre':' metres'),
-  unknown:'Something close',none:'I did not find anything close. That does not mean it is clear. Check with your cane.',
-  tail:'Check with your cane.',dark:'Too dark to see. I cannot help here.',cover:'The camera may be covered or against something.',tilt:'Hold the phone upright and point it straight ahead.',
-  ready:'Ready. Wear the phone upright on your chest, camera facing forward. I speak by myself every few steps, and when you stop or turn. A soft tick means I am working but found nothing to name. It does not mean the way is clear. Touch anywhere to hear more. Swipe down to pause. Swipe up to repeat.',loading:p=>'Loading. '+p+' percent.',noDepth:'Distances are not available. I can only name objects.',noObj:'I cannot name objects. I can only report distances.',both:'The app could not load. Check the internet connection and open the page again.',
-  beepOn:'Beeps on. Stand still and turn slowly. Low sound is left, middle sound is ahead, high sound is right. Faster means closer. No beep does not mean clear.',beepOff:'Beeps off.',moving:'Beeps stopped because you are moving. Stand still, then turn them on again.',stale:'Beeps stopped. The camera is not updating.',
+  dir:['left','ahead','right'],m:n=>n<1?'very close':n>6?'far':n+(n===1?' metre':' metres'),
+  unknown:'Something',none:'Nothing found. Use your cane.',
+  dark:'Too dark.',cover:'Camera covered.',tilt:'Point the phone forward.',
+  ready:'Ready. Phone on chest, camera forward. Tap for more. Swipe down to pause. A tick means nothing found, not a clear path.',loading:p=>'Loading. '+p+' percent.',noDepth:'No distances.',noObj:'No names, only distances.',both:'The app could not load. Check the internet connection and open the page again.',
+  beepOn:'Beeps on. Stand still, turn slowly. Low is left, high is right. Faster is closer.',beepOff:'Beeps off.',moving:'Beeps off. You are moving.',stale:'Beeps off. Camera stopped.',
   stopped:'Stopped.',perm:'Camera permission was refused. Allow the camera in your browser settings, then tap Start camera.',https:'The camera needs a secure web address that starts with https.',cam:'The camera could not start.',wait:'Still loading. Please wait.',frozen:'The camera is not updating. Tap Stop, then Start camera.'},
- hi:{title:'आसपास क्या है',start:'शुरू करने के लिए छुएँ',go:'जानने के लिए छुएँ',walk:'चल रहे हैं',paused:'रुका हुआ',pause:'रोकें',every:'चलते समय बोलें, हर',steps:n=>n+' कदम पर',cal:'दूरी सेट करें',resume:'अपने आप बोलना चालू।',pausedSay:'अपने आप बोलना रुका है। फिर चालू करने के लिए नीचे स्वाइप करें या रोकें बटन दबाएँ।',
-  st:{up:'ऊपर जाती सीढ़ियाँ',down:'नीचे जाती सीढ़ियाँ',any:'सीढ़ियाँ'},stNow:'सावधान। सामने सीढ़ियाँ।',stStop:'रुकिए। नीचे जाती सीढ़ियाँ, बहुत पास।',
-  very:n=>'रुकिए। सामने बहुत पास '+n+'।',mv:{come:'आपकी तरफ़',go:'दूर जाते हुए',lr:'बाएँ से दाएँ',rl:'दाएँ से बाएँ'},alert:(n,d)=>'सावधान। '+n+', '+d+', आपकी तरफ़।',near:(n,m)=>'सामने '+n+', '+m+'।',noMotion:'मोशन की अनुमति नहीं है, इसलिए मैं आपके कदम नहीं पहचान सकती। मैं हर 8 सेकंड में बोलूँगी।',
+ hi:{title:'आसपास क्या है',start:'शुरू करने के लिए छुएँ',go:'जानने के लिए छुएँ',walk:'चल रहे हैं',paused:'रुका हुआ',pause:'रोकें',every:'चलते समय बोलें, हर',steps:n=>n+' कदम पर',cal:'दूरी सेट करें',resume:'बोलना चालू।',pausedSay:'रुका हुआ।',
+  st:{up:'ऊपर सीढ़ियाँ',down:'नीचे सीढ़ियाँ',maybe:'सीढ़ियाँ, शायद नीचे',any:'सीढ़ियाँ'},stNow:'सामने सीढ़ियाँ।',stStop:'रुकिए। नीचे सीढ़ियाँ।',
+  very:n=>'रुकिए। '+n+'।',mv:{come:'आपकी तरफ़',go:'दूर जाते हुए',lr:'गुज़रते हुए',rl:'गुज़रते हुए'},alert:(n,d)=>n+' आपकी तरफ़, '+d+'।',noMotion:'मोशन बंद है। समय के हिसाब से बोलूँगी।',
   calAsk:'यह देख सकने वाले सहायक के लिए है। ऐसी दीवार से ठीक 2 मीटर दूर खड़े हों जिस पर कुछ लगा हो, जैसे दरवाज़ा या तस्वीर। फ़ोन सीधा पकड़ें और दूरी सेट करें फिर दबाएँ।',calOk:'इस फ़ोन के लिए दूरी सेट हो गई।',calBad:'रीडिंग स्थिर नहीं थी। दीवार पूरी तस्वीर में आए, ऐसे खड़े होकर फिर कोशिश करें।',
   busy:'देख रही हूँ…',again:'दोहराएँ',beep:'बीप',stop:'बंद करें',last:'पिछला विवरण',lang:'भाषा',voice:'आवाज़',photo:'फ़ोटो से जाँचें',
   w1:'इसे सफ़ेद छड़ी या गाइड डॉग के साथ इस्तेमाल करें, उनकी जगह कभी नहीं।',
   w2:'इससे चीज़ें छूट जाती हैं, और इसकी बात करीब 2 सेकंड पुरानी होती है, इसलिए धीरे चलें। यह सिर्फ़ कैमरे के सामने देखती है, पीछे कभी नहीं। इससे सीढ़ियाँ छूट सकती हैं, और यह एक अकेली सीढ़ी, खुली नाली, गड्ढे, काँच या पानी नहीं पहचान सकती। अगर यह किसी चीज़ के बारे में न बताए, तो इसका मतलब यह नहीं कि रास्ता साफ़ है। सड़क पार करने का फ़ैसला इससे न करें।',
-  dir:['बाईं ओर','सामने','दाईं ओर'],m:n=>n<1?'1 मीटर से कम':n>6?'6 मीटर से ज़्यादा':'करीब '+n+' मीटर',
-  unknown:'पास में कुछ है',none:'मुझे पास में कुछ नहीं मिला। इसका मतलब यह नहीं कि रास्ता साफ़ है। छड़ी से जाँचें।',
-  tail:'छड़ी से जाँचें।',dark:'बहुत अँधेरा है। मैं यहाँ मदद नहीं कर सकती।',cover:'शायद कैमरा ढका हुआ है या किसी चीज़ से सटा है।',tilt:'फ़ोन सीधा पकड़ें और सामने की ओर रखें।',
-  ready:'तैयार। फ़ोन को सीने पर सीधा रखें, कैमरा सामने की ओर। मैं हर कुछ कदम पर, और आपके रुकने या मुड़ने पर अपने आप बोलूँगी। हल्की टिक का मतलब है कि मैं काम कर रही हूँ, पर कुछ पहचाना नहीं। इसका मतलब रास्ता साफ़ होना नहीं है। ज़्यादा जानने के लिए कहीं भी छुएँ। रोकने के लिए नीचे स्वाइप करें। दोहराने के लिए ऊपर स्वाइप करें।',loading:p=>'लोड हो रहा है। '+p+' प्रतिशत।',noDepth:'दूरी उपलब्ध नहीं है। मैं सिर्फ़ चीज़ों के नाम बता सकती हूँ।',noObj:'मैं चीज़ों के नाम नहीं बता सकती, सिर्फ़ दूरी बता सकती हूँ।',both:'ऐप लोड नहीं हुआ। इंटरनेट जाँचें और पेज फिर खोलें।',
+  dir:['बाईं ओर','सामने','दाईं ओर'],m:n=>n<1?'बहुत पास':n>6?'दूर':n+' मीटर',
+  unknown:'कुछ',none:'कुछ नहीं मिला। छड़ी से जाँचें।',
+  dark:'बहुत अँधेरा।',cover:'कैमरा ढका है।',tilt:'फ़ोन सामने की ओर करें।',
+  ready:'तैयार। फ़ोन सीने पर, कैमरा सामने। ज़्यादा जानने के लिए छुएँ। रोकने के लिए नीचे स्वाइप करें। टिक का मतलब कुछ नहीं मिला, रास्ता साफ़ होना नहीं।',loading:p=>'लोड हो रहा है। '+p+' प्रतिशत।',noDepth:'दूरी उपलब्ध नहीं है। मैं सिर्फ़ चीज़ों के नाम बता सकती हूँ।',noObj:'मैं चीज़ों के नाम नहीं बता सकती, सिर्फ़ दूरी बता सकती हूँ।',both:'ऐप लोड नहीं हुआ। इंटरनेट जाँचें और पेज फिर खोलें।',
   beepOn:'बीप चालू। खड़े रहें और धीरे घूमें। नीची आवाज़ बाईं ओर, बीच की आवाज़ सामने, ऊँची आवाज़ दाईं ओर। तेज़ बीप मतलब ज़्यादा पास। बीप न होने का मतलब रास्ता साफ़ होना नहीं है।',beepOff:'बीप बंद।',moving:'आप चल रहे हैं, इसलिए बीप बंद हो गई। रुककर फिर चालू करें।',stale:'बीप बंद हो गई। कैमरा अपडेट नहीं हो रहा।',
   stopped:'बंद हो गया।',perm:'कैमरे की अनुमति नहीं मिली। ब्राउज़र सेटिंग में अनुमति दें, फिर कैमरा चालू करें।',https:'कैमरे के लिए https वाला सुरक्षित पता चाहिए।',cam:'कैमरा चालू नहीं हुआ।',wait:'अभी लोड हो रहा है। कृपया रुकें।',frozen:'कैमरा अपडेट नहीं हो रहा। बंद करके फिर चालू करें।'}};
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
@@ -107,13 +107,29 @@ function setLang(){const v=$('lang').value;L=T[v];store.set('fa-lang',v);documen
 const label=()=>{$('main').textContent=busy?L.busy:!running?L.start:paused?L.paused:walking()?L.walk:L.go;$('main').setAttribute('aria-disabled',busy)};
 
 /* ---------- speech: the app's own voice, or a live region for VoiceOver and TalkBack ---------- */
-let audio,lastText='',srAt=0;
-function speak(t,keep=true){
+let audio,lastText='';
+/* One voice at a time. 1 routine, 2 something close, 3 asked for by the user, 4 stop at once.
+   Only something more important may cut in; anything else is dropped, not queued, because old news is wrong news. */
+let voicePri=0,busyUntil=0,toneEnd=0;
+const speaking=()=>now()<busyUntil;
+const canSpeak=pri=>pri>=3?!speaking()||pri>voicePri||pri===3&&voicePri===3:speaking()?pri>voicePri:now()>busyUntil+(pri===1?1.5:.3);
+function speak(t,keep=true,pri=3){
   if(keep){lastText=t;$('out').textContent=t}
-  if($('voice').value==='sr'){srAt=now();$('live').textContent='';setTimeout(()=>$('live').textContent=t,60);return}
-  const s=window.speechSynthesis;if(!s)return;s.cancel();
-  const hi=$('lang').value==='hi',u=new SpeechSynthesisUtterance(t);u.lang=hi?'hi-IN':'en-IN';
-  const vs=s.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===u.lang)||vs.find(v=>v.lang.startsWith(hi?'hi':'en'));if(v)u.voice=v;s.speak(u)}
+  if(!canSpeak(pri))return false;
+  const cutIn=speaking(),wait=Math.max(cutIn?.09:0,toneEnd-now(),0),hi=$('lang').value==='hi',mine=voicePri=pri;
+  const len=Math.max(.9,t.length/(hi?11:14))+.3;busyUntil=now()+wait+len;const id=speak.id=(speak.id||0)+1;
+  if($('voice').value==='sr'){$('live').textContent='';setTimeout(()=>{if(id===speak.id)$('live').textContent=t},wait*1000+60);return true}
+  const sp=window.speechSynthesis;if(!sp)return true;if(cutIn||sp.speaking)sp.cancel();
+  const u=new SpeechSynthesisUtterance(t);u.lang=hi?'hi-IN':'en-IN';u.rate=1.1;
+  const vs=sp.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===u.lang)||vs.find(v=>v.lang.startsWith(hi?'hi':'en'));if(v)u.voice=v;
+  u.onstart=()=>{if(id===speak.id)busyUntil=now()+len*1.6};u.onend=u.onerror=()=>{if(id===speak.id)busyUntil=now()};
+  wait>.01?setTimeout(()=>{if(id===speak.id)sp.speak(u)},wait*1000):sp.speak(u);return true}
+// do not repeat the same thing in the same place for 10 seconds unless it has come much closer
+const heard=new Map();
+function isNews(i,hold=10){const k=(i.n0||i.name)+i.dir,h=heard.get(k),d=i.d??9;if(h&&now()-h.t<hold&&d>h.d*.6)return false;return true}
+const hear=i=>heard.set((i.n0||i.name)+i.dir,{t:now(),d:i.d??9});
+// "Person left, 2 metres." Straight ahead is not said.
+const phrase=(i,moving)=>i.name+(i.dir===1?'':' '+L.dir[i.dir])+(i.mv&&(moving||i.mv==='come')?' '+L.mv[i.mv]:'')+(i.d===null?'':', '+L.m(metres(i.d)))+'.';
 
 /* ---------- models ---------- */
 let objModel=null,objState='loading',depthState='loading',stairState='loading',pct=0,worker=null,jobs=new Map(),jobId=0;
@@ -197,7 +213,9 @@ async function depthOf(src,W,H,useTilt){
     for(const c of cells){const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=3)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=3){const Z=D[(j|0)*w+(i|0)],X=(i-w/2)/f*Z,Y=(j-h/2)/f*Z;q.push([(X*F[0]+Y*F[1]+Z*F[2])/nf,X*u[0]+Y*u[1]+Z*u[2]])}}
     if(q.length<60)return null;const md=q.reduce((e,p)=>e+p[0],0)/q.length,mh=q.reduce((e,p)=>e+p[1],0)/q.length;for(const [x,y] of q){a+=(x-md)*(y-mh);b+=(x-md)**2}return Math.atan2(a/b,1)*180/Math.PI};
   const cellD=c=>{const z=[];const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=2)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=2)z.push(D[(j|0)*w+(i|0)]*s);z.sort((a,b)=>a-b);return z[z.length*.3|0]};
-  return{near,at,s,slope,cellD,centre:m[m.length>>1],tilt:!!u}}
+  // stairs going down lie wholly below eye level; a full flight going up rises above it
+  const below=cells=>{if(!u)return false;const j=Math.min(...cells.map(c=>c/7|0))*h/7;return -(u[1]*(j-h/2)/f+u[2])>.12};
+  return{near,at,s,slope,below,cellD,centre:m[m.length>>1],tilt:!!u}}
 
 /* ---------- stairs ---------- */
 const STAIR_ON=.5,STAIR_FLOOR=.65;
@@ -223,7 +241,8 @@ async function stairsIn(src,W,H){if(stairState!=='ready')return null;
 const qc=document.createElement('canvas');qc.width=64;qc.height=64;const qx=qc.getContext('2d',{willReadFrequently:true});
 function quality(src){qx.drawImage(src,0,0,64,64);const p=qx.getImageData(0,0,64,64).data;let a=0,b=0;for(let i=0;i<p.length;i+=4){const l=(p[i]*.3+p[i+1]*.59+p[i+2]*.11)/255;a+=l;b+=l*l}
   a/=4096;const sd=Math.sqrt(Math.max(0,b/4096-a*a));return a<.07?'dark':sd<.025?'cover':null}
-const badTilt=()=>up&&now()-upAt<1&&Math.abs(up[2])>.62;      // more than about 38 degrees up or down
+// up[2] is minus the sine of how far the camera points down. Looking down at stairs is useful, so allow 65 degrees down but only 38 up.
+const badTilt=()=>up&&now()-upAt<1&&(up[2]<-.906||up[2]>.62);
 
 /* ---------- coming, going and crossing ----------
    Each person or vehicle is followed from frame to frame. How fast its picture grows gives its closing speed;
@@ -264,24 +283,24 @@ let stairAt=0,stairHits=0,stairSaid=-99,stairBusy=false;
 const stairTone=()=>[660,520,410].forEach((f,i)=>tone(f,0,.12,.4,i*.14));
 async function watchStairs(){const t=now();if(stairBusy||stairState!=='ready'||t-stairAt<.5)return;stairAt=t;stairBusy=true;
   try{const r=await stairsIn(vid,vid.videoWidth,vid.videoHeight);stairHits=r&&r.cells.length?stairHits+1:Math.max(0,stairHits-1);
-    if(stairHits>=2&&r.cells.length&&running&&!paused&&!busy&&!beeping&&now()-stairSaid>(walking()?6:25)){stairSaid=now();stairTone();speak(L.stNow);lastFull=0}   // the up or down detail follows in the next description
+    if(stairHits>=2&&r.cells.length&&running&&!paused&&!busy&&!beeping&&now()-stairSaid>(walking()?8:25)&&canSpeak(4)){stairSaid=now();stairTone();speak(L.stNow,true,4);lastFull=0}   // the up or down detail follows in the next description
   }catch(e){console.warn(e)}finally{stairBusy=false}}
 const nameOf=n=>$('lang').value==='hi'?HI[n]||n:n[0].toUpperCase()+n.slice(1);
 let alertAt=-9,moveAt=-9;
 function announce(){const t=now(),live=tracks.filter(k=>k.run>=3&&k.d);
   // a vehicle coming at you interrupts everything else
   const a=live.filter(k=>VEH.has(k.n)&&k.mv==='come'&&k.d<40&&k.ttc<7).sort((a,b)=>a.ttc-b.ttc)[0];
-  if(a&&t-alertAt>4&&!(a.told&&t-a.told<8)){alertAt=t;a.told=t;for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.alert(nameOf(a.n),L.dir[third(a.b[0]+a.b[2]/2)]));said=steps;return}
+  if(a&&t-alertAt>4&&!(a.told&&t-a.told<8)&&canSpeak(4)){alertAt=t;a.told=t;for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.alert(nameOf(a.n),L.dir[third(a.b[0]+a.b[2]/2)]),true,4);said=steps;return}
   // anyone or anything that moves, close and in the way: say it at once, even over other speech, whether or not it is moving
   const inWay=k=>{const x=k.b[0]+k.b[2]/2;return Math.abs(x-.5)<.17+k.b[2]*.3};
   const c=tracks.filter(k=>k.hist.length>=2&&t-k.t<.5&&k.d&&k.d<(walking()||k.mv==='come'?4:2.5)&&inWay(k)).sort((a,b)=>a.d-b.d)[0];
   if(c&&t-alertAt>1.5){const lv=c.d<1.2?2:1;
-    if(lv>(c.nearLv||0)||t-(c.nearAt??-99)>8&&walking()){c.nearLv=lv;c.nearAt=alertAt=t;said=steps;c.toldMv=c.mv;
-      for(let i=0;i<lv+1;i++)tone(980,0,.08,.4,i*.12);speak(lv===2?L.very(nameOf(c.n)):L.near(nameOf(c.n),L.m(metres(c.d))));return}}
-  if(speaking()||t-moveAt<2.5||t-alertAt<2.5)return;
+    if((lv>(c.nearLv||0)||t-(c.nearAt??-99)>10&&walking())&&canSpeak(lv===2?4:2)){c.nearLv=lv;c.nearAt=alertAt=t;said=steps;c.toldMv=c.mv;
+      for(let i=0;i<lv+1;i++)tone(980,0,.08,.4,i*.12);const it={name:nameOf(c.n),n0:c.n,dir:1,mv:c.mv,d:c.d};hear(it);speak(lv===2?L.very(it.name):phrase(it),true,lv===2?4:2);return}}
+  if(!canSpeak(1)||t-moveAt<4||t-alertAt<3)return;
   // people and vehicles whose movement has not been mentioned yet: coming first, then crossing, then going
-  const rank={come:0,lr:1,rl:1,go:2},m=live.filter(k=>k.toldMv!==k.mv&&k.d<(VEH.has(k.n)?25:10)).sort((a,b)=>rank[a.mv]-rank[b.mv]||a.d-b.d)[0];
-  if(!m)return;m.toldMv=m.mv;moveAt=t;speak(nameOf(m.n)+', '+L.dir[third(m.b[0]+m.b[2]/2)]+', '+L.m(metres(m.d))+', '+L.mv[m.mv]+'.')}
+  const rank={come:0,lr:1,rl:1,go:2},m=live.filter(k=>k.toldMv!==k.mv&&k.mv!=='go'&&k.d<(k.mv==='come'?VEH.has(k.n)?20:6:4)).sort((a,b)=>rank[a.mv]-rank[b.mv]||a.d-b.d)[0];
+  if(!m)return;m.toldMv=m.mv;moveAt=t;const it={name:nameOf(m.n),n0:m.n,dir:third(m.b[0]+m.b[2]/2),mv:m.mv,d:m.d};hear(it);speak(phrase(it,true),true,1)}
 
 /* ---------- describe ---------- */
 const metres=d=>d<1?.5:Math.round(d), third=x=>x<.36?0:x>.64?2:1;
@@ -305,7 +324,7 @@ async function look(src,W,H,live){
     const covers=items.some(t=>t.b&&t.d!==null&&t.b[0]<(i+1)/3-.05&&t.b[0]+t.b[2]>i/3+.05&&t.d<z*1.35+.5);   // already named
     if(!covers)items.push({name:L.unknown,dir:i,d:z})});
   const sv=z.status==='fulfilled'&&z.value;
-  if(sv&&sv.cells.length){const a=dep?dep.slope(sv.cells):null,k=a===null?'any':a>8?'up':a<-8?'down':'any',low=Math.max(...sv.cells.map(c=>c/7|0)),fs=sv.cells.filter(c=>(c/7|0)>=low-1);
+  if(sv&&sv.cells.length){const a=dep?dep.slope(sv.cells):null,k=a===null?'any':dep.below(sv.cells)?(a<-6?'down':a<20?'maybe':'any'):a>14?'up':'any',low=Math.max(...sv.cells.map(c=>c/7|0)),fs=sv.cells.filter(c=>(c/7|0)>=low-1);
     let d0=dep?Math.min(...fs.map(dep.cellD))*(dep.k||1):null;
     for(let i=items.length;i--;)if(items[i].name===L.unknown&&sv.cells.some(c=>third((c%7+.5)/7)===items[i].dir))items.splice(i,1);   // the "something close" was the stairs
     items.push({name:L.st[k],dir:sv.dir,d:d0,stairs:k,slope:a})}
@@ -317,9 +336,9 @@ async function look(src,W,H,live){
   const out=[];for(const t of say){const p=t.name===L.unknown&&out.find(x=>x.name===t.name&&x.m===t.m);if(p)p.dirs.push(t.dir);else out.push({...t,dirs:[t.dir]})}
   // in a busy street, far things only hide the near ones
   const near=out.filter(s=>s.stairs||s.m===null||s.m<=6),plural=(n,k)=>k<2||$('lang').value==='hi'?n:n==='Person'?'people':n==='Bus'?'buses':n==='Bench'?'benches':n===L.unknown?n:n.toLowerCase()+'s';
-  const parts=(near.length?near:out).slice(0,5).map(s=>(s.n>1?s.n+' ':'')+plural(s.name,s.n)+', '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and ')+(s.m===null?'':', '+L.m(s.m))+(s.mv?', '+L.mv[s.mv]:'')+'.');
+  const parts=(near.length?near:out).slice(0,3).map(s=>(s.n>1?s.n+' ':'')+plural(s.name,s.n)+(s.dirs.length>1?' '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and '):s.dir===1?'':' '+L.dir[s.dir])+(s.mv?' '+L.mv[s.mv]:'')+(s.m===null?'':', '+L.m(s.m))+'.');
   const note=!dep?L.noDepth+' ':objState==='off'?L.noObj+' ':'';
-  return{text:note+(parts.length?parts.join(' ')+' '+L.tail:L.none),items,dep,parts}}
+  return{text:note+(parts.length?parts.join(' '):L.none),items,dep,parts}}
 
 /* ---------- camera ---------- */
 const vid=$('vid');let running=false,busy=false,paused=false,stream=null,lock=null,lastT=-1,lastMove=0;
@@ -329,7 +348,7 @@ async function start(){
   try{window.DeviceMotionEvent?.requestPermission?.().catch(()=>{})}catch{}
   if(!navigator.mediaDevices?.getUserMedia){speak(L.https);return}
   try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
-    vid.srcObject=stream;await vid.play();running=true;lastMove=now();scene=1;rot=[0,0,0];paused=false;label();
+    vid.srcObject=stream;await vid.play();running=true;lastMove=now();heard.clear();scene=1;rot=[0,0,0];paused=false;label();
     try{lock=await navigator.wakeLock?.request('screen')}catch{}
     if(!usable()){speak(L.loading(pct));const t=setInterval(()=>{if(!running||usable()){clearInterval(t);if(running)speak($('state').textContent)}},500)}else speak($('state').textContent)
   }catch(e){stopCam();speak(e.name==='NotAllowedError'?L.perm:L.cam)}}
@@ -353,31 +372,32 @@ $('every').value=store.get('fa-steps','6');$('every').onchange=()=>store.set('fa
 const STEP=.65;                       // metres per step
 let stairDet=-99,said=0,lastFull=0,urgentAt=0,looking=null;
 const idle=async()=>{while(looking)await looking.catch(()=>{})};
-const speaking=()=>$('voice').value==='app'?!!window.speechSynthesis?.speaking:now()-srAt<3;
 async function autoLoop(){
   if(!running||autoLoop.on)return;autoLoop.on=true;let was=false,warned=0,told=false,stoppedAt=0;said=steps;lastFull=0;const t0=now();
   try{while(running){
     await new Promise(r=>setTimeout(r,60));const t=now(),w=walking();if(w!==was){was=w;stoppedAt=t;label()}
     if(paused||busy||beeping||!usable()||document.hidden)continue;
-    const sensed=t-motionAt<2;if(!sensed&&!told&&t-t0>6&&!speaking()){told=true;speak(L.noMotion,false);continue}
-    if(!fresh()){if(t-warned>10){warned=t;speak(L.frozen,false)}continue}
+    const sensed=t-motionAt<2;if(!sensed&&!told&&t-t0>6&&!speaking()){told=true;speak(L.noMotion,false,1);continue}
+    if(!fresh()){if(t-warned>10){warned=t;speak(L.frozen,false,2)}continue}
     const full=!w&&!speaking()&&(sensed?(t-stoppedAt>.8&&(lastFull<stoppedAt||turned()>50&&t-lastFull>3)):t-lastFull>8);
     if(!w&&!full)continue;                                                 // standing still and already described
     const at=steps,job=look(vid,vid.videoWidth,vid.videoHeight,true);looking=job;let r;try{r=await job}catch(e){console.warn(e);continue}finally{looking=null}
     if(!running||paused||busy)continue;
-    if(!r.items){if(now()-warned>8){warned=now();speak(r.text,false)}continue}
+    if(!r.items){if(now()-warned>15){warned=now();speak(r.text,false,1)}continue}
     const gone=(steps-at)*STEP,ahead=r.items.filter(i=>i.dir===1&&i.d!==null).map(i=>({...i,d:i.d-gone})).sort((a,b)=>a.d-b.d)[0];   // the picture is old by the steps taken since
     if(walking()){
       const sd=r.items.find(i=>i.stairs);
-      if(sd&&!speaking()&&sd.d!==null&&sd.d-gone<4&&now()-stairDet>4){stairDet=now();stairSaid=now();said=steps;const m=sd.d-gone;stairTone();
-        speak(sd.stairs==='down'&&m<1.6?L.stStop:sd.name+', '+L.dir[sd.dir]+', '+L.m(metres(m))+'.');continue}
-      if(ahead&&!ahead.stairs&&ahead.d<1.2&&now()-urgentAt>3){urgentAt=now();for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.very(ahead.name));said=steps;continue}
-      if(steps-said<+$('every').value||speaking())continue;said=steps;
+      const sp=sd&&sd.d!==null&&(sd.stairs==='down'||sd.stairs==='maybe')&&sd.d-gone<1.6?4:2;
+      if(sd&&sd.d!==null&&sd.d-gone<4&&now()-stairDet>(sp===4?4:7)&&canSpeak(sp)){stairDet=now();stairSaid=now();said=steps;const m=sd.d-gone;stairTone();
+        speak(sp===4?L.stStop:phrase({...sd,d:m}),true,sp);continue}
+      if(ahead&&!ahead.stairs&&ahead.d<1.2&&now()-urgentAt>5&&isNews(ahead,5)&&canSpeak(4)){hear(ahead);urgentAt=now();for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.very(ahead.name),true,4);said=steps;continue}
+      if(steps-said<+$('every').value||!canSpeak(1))continue;said=steps;
       const side=r.items.filter(i=>i.dir!==1&&i.d!==null&&i.d<1.5)[0],out=[];
       if(ahead&&ahead.d<8)out.push(ahead);if(side)out.push(side);
+      const news=out.filter(i=>isNews(i)).slice(0,1);if(out.length&&!news.length)continue;   // already told
       if(!out.length){tone(220,0,.05,.18);continue}                          // soft tick: working, nothing to name
-      speak(out.map(i=>i.name+', '+L.dir[i.dir]+', '+L.m(metres(i.d))+(i.mv?', '+L.mv[i.mv]:'')+'.').join(' '))
-    }else if(full){lastFull=now();rot=[0,0,0];said=steps;r.parts.length?speak(r.parts.slice(0,3).join(' ')):tone(220,0,.05,.18)}
+      news.forEach(hear);speak(news.map(i=>phrase(i)).join(' '),true,1)
+    }else if(full){lastFull=now();rot=[0,0,0];said=steps;const news=r.items.filter(i=>i.stairs||i.d===null||i.d<=6).filter(i=>isNews(i)).slice(0,2);if(news.length){if(speak(news.map(i=>phrase(i)).join(' '),true,1))news.forEach(hear)}else if(!r.items.length)tone(220,0,.05,.18)}
   }}finally{autoLoop.on=false}}
 
 /* ---------- one-time distance setting, for a helper ---------- */
@@ -397,7 +417,7 @@ $('photo').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f|
 /* ---------- beeps: nearest thing left, ahead, right. Faster and louder means closer ---------- */
 let beeping=false,near3=null,nearAt=0;
 function tone(freq,pan,dur=.07,vol=.25,at=0){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;o.frequency.value=freq;o.type='triangle';g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
-  let n=o.connect(g);if(audio.createStereoPanner){const p=audio.createStereoPanner();p.pan.value=pan;n=n.connect(p)}n.connect(audio.destination);o.start(t);o.stop(t+dur+.02)}
+  let n=o.connect(g);if(audio.createStereoPanner){const p=audio.createStereoPanner();p.pan.value=pan;n=n.connect(p)}n.connect(audio.destination);if(vol>=.3)toneEnd=Math.max(toneEnd,now()+at+dur+.05);o.start(t);o.stop(t+dur+.02)}
 function setBeep(on){beeping=on;$('beep').setAttribute('aria-pressed',on);near3=null;nearAt=now();if(on)beepLoop()}
 async function beepLoop(){
   (async()=>{while(beeping&&running){try{const q=quality(vid)||(badTilt()?'tilt':null);if(q){near3=null;setBeep(false);speak(L[q],false);return}
@@ -406,7 +426,7 @@ async function beepLoop(){
   while(beeping&&running){const t=now();
     if(moveE<1.2)still=t;if(t-still>1.5){setBeep(false);speak(L.moving,false);return}      // walking makes the readings out of date
     if(!fresh()||t-nearAt>6){setBeep(false);speak(L.stale,false);return}
-    if(near3&&!window.speechSynthesis?.speaking)for(let i=0;i<3;i++){const d=near3[i];if(d===null||d>CFG.nearM||t<next[i])continue;
+    if(near3&&!speaking())for(let i=0;i<3;i++){const d=near3[i];if(d===null||d>CFG.nearM||t<next[i])continue;
       tone([330,550,880][i],[-1,0,1][i],.07,.12+.3*(1-d/CFG.nearM));next[i]=t+clamp(d*.4,.15,1.2)}
     await new Promise(r=>setTimeout(r,30))}}
 $('beep').onclick=()=>{unlock();if(beeping){setBeep(false);speak(L.beepOff,false);return}if(!running){speak(L.start,false);return}if(depthState!=='ready'){speak(usable()?L.noDepth:L.wait,false);return}speak(L.beepOn,false);setBeep(true)};
