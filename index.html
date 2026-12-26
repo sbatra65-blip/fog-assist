@@ -47,16 +47,16 @@ select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--
 <body>
 <main id="setup">
   <h1>Fog Assist</h1>
-  <p>For motorcycle riders and drivers. Clears haze from your phone camera and calls out vehicles, people and animals ahead. It also warns if you drift towards a painted line or the edge of the road.</p>
-  <p class="warn"><strong>This is an aid, not eyes.</strong> It cannot see through dense fog, and it will miss things. Drift warnings need visible paint, or plants or soil that look different from the road. Silence does not mean the road is clear. Mount the phone sideways, tap <b>Dark screen</b>, listen, and keep looking at the road. If you cannot see, get well off the road and stop.</p>
+  <p>For motorcycle riders, drivers and walkers. Clears haze from your phone camera and calls out vehicles, people and animals ahead. When riding or driving, it also warns if you drift towards a painted line or the edge of the road.</p>
+  <p class="warn"><strong>This is an aid, not eyes.</strong> It cannot see through dense fog, and it will miss things. Silence does not mean the road is clear. <span id="how"></span></p>
   <p id="preview" style="color:#ff5a45">This is only a file preview, so the buttons will not work. Put the page on an https:// address and open that link in Safari.</p>
   <button class="primary" id="go">Start camera</button>
   <div class="row">
     <label class="file">Test with a video<input type="file" id="file" accept="video/*"></label>
     <button id="demo">Run demo</button>
   </div>
-  <label class="field" for="veh">I am riding or driving
-    <select id="veh"><option value="bike">Motorcycle</option><option value="car">Car</option></select>
+  <label class="field" for="veh">I am travelling by
+    <select id="veh"><option value="bike">Motorcycle</option><option value="car">Car</option><option value="walk">Walking</option></select>
   </label>
   <label class="field" for="lang">Voice language
     <select id="lang"><option value="en">English</option><option value="hi">हिन्दी</option></select>
@@ -98,9 +98,14 @@ if(!navigator.mediaDevices?.getUserMedia){const e=$('err');e.textContent='The li
    no drift warnings below this speed (km/h); half-width of the path checked for obstacles (share of picture) */
 const VEHICLES={
   bike:{camHeight:1.05,driftAt:.55,edgeAt:.75,closing:.3,driftMinKmh:15,path:.2},
-  car:{camHeight:1.25,driftAt:1.05,edgeAt:1.25,closing:.25,driftMinKmh:20,path:.3}};
+  car:{camHeight:1.25,driftAt:1.05,edgeAt:1.25,closing:.25,driftMinKmh:20,path:.3},
+  walk:{camHeight:1.3,path:.12,driftAt:0,edgeAt:0,closing:1,driftMinKmh:0}}; // no drift warnings on foot
+const walking=()=>$('veh').value==='walk';
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-const setVeh=()=>{Object.assign(CFG,VEHICLES[$('veh').value]);store.set('fa-veh',$('veh').value)};
+const HOW={
+  ride:'Drift warnings need visible paint, or plants or soil that look different from the road. Mount the phone sideways, tap <b>Dark screen</b>, listen, and keep looking at the road. If you cannot see, get well off the road and stop.',
+  walk:'Hold the phone upright at chest height with the camera facing forward. It cannot see behind you, or holes, steps, drains and water. Keep off the road, wear something bright and look up, not at the screen. Do not use it to decide when to cross.'};
+const setVeh=()=>{Object.assign(CFG,VEHICLES[$('veh').value]);store.set('fa-veh',$('veh').value);$('how').innerHTML=HOW[walking()?'walk':'ride']};
 $('veh').value=store.get('fa-veh','bike');setVeh();$('veh').onchange=setVeh;
 $('lang').value=store.get('fa-lang','en');
 $('lang').onchange=()=>store.set('fa-lang',$('lang').value);
@@ -112,6 +117,10 @@ const OBJ={person:[1.65,'Person','व्यक्ति'],bicycle:[1.2,'Bicycle'
 const SAY={
  on:['Fog assist on. Keep your eyes on the road.','फॉग असिस्ट चालू। नज़र सड़क पर रखें।'],
  brake:['Brake! {o} ahead','ब्रेक! सामने {o}'],
+ coming:['Stop! {o} coming','रुकिए! सामने से {o}'],
+ stay:['Dense fog. Stay off the road','घना कोहरा। सड़क से दूर रहें'],
+ on1:['Fog assist on. Watch where you walk','फॉग असिस्ट चालू। देखकर चलें'],
+ near1:['{o} ahead, {d} metres','सामने {o}, {d} मीटर'],
  near:['{o} ahead, about {d} metres','सामने {o}, करीब {d} मीटर'],
  dense:['Dense fog. Slow down','घना कोहरा। धीरे चलें'],
  left:['Drifting left','गाड़ी बाईं ओर जा रही है'],
@@ -261,12 +270,23 @@ function onDetections(list,W,H,now){          // boxes are in 0..1 units
     next.push(t);
   }
   tracks=next.concat(tracks.filter(t=>!next.includes(t)&&now-t.seen<.6));
+  if(walking()){walkAlerts(now);return}
   const v=(kmh??CFG.assumedKmh)/3.6, warn=Math.max(10,(1.5*v+v*v/10)*1.2);
   const risk=tracks.filter(t=>t.path&&t.hits>=3&&t.seen===now).sort((a,b)=>a.d-b.d)[0];
   if(!risk||(kmh!==null&&kmh<4)) return;
   const o=OBJ[risk.c].slice(1);
   if(risk.ttc<2.5&&risk.d<45) say('brake',3,{o},3);
   else if(risk.d<warn) say('near',2,{o,d:Math.max(5,Math.round(risk.d/5)*5),k:risk.c},6);
+}
+// On foot: a vehicle closing much faster than walking pace, anywhere in view, matters most.
+// A parked car also grows as you walk up to it, so closing speed separates the two.
+const VEH=new Set(['car','bus','truck','motorcycle','bicycle','train']);
+function walkAlerts(now){
+  const live=tracks.filter(t=>t.seen===now&&t.hits>=4);
+  const c=live.filter(t=>VEH.has(t.c)&&t.d<45&&t.ttc<6&&t.d/t.ttc>3.5).sort((a,b)=>a.ttc-b.ttc)[0];
+  if(c){say('coming',3,{o:OBJ[c.c].slice(1)},4);return}
+  const n=live.filter(t=>t.path&&t.d<4).sort((a,b)=>a.d-b.d)[0];
+  if(n)say('near1',2,{o:OBJ[n.c].slice(1),d:Math.max(1,Math.round(n.d)),k:n.c},8);
 }
 async function detect(now){
   if(demo){onDetections(demo.objects(),16,9,now);return}
@@ -400,7 +420,7 @@ function makeDemo(fogLen=16,steer=null,paint=true){
   const quad=(xa,xb,z1,z2,col)=>{x.fillStyle=col;x.beginPath();xa-=o;xb-=o;x.moveTo(480+xa*F/z1,Y(z1));x.lineTo(480+xb*F/z1,Y(z1));x.lineTo(480+xb*F/z2,Y(z2));x.lineTo(480+xa*F/z2,Y(z2));x.fill()};
   return{el:c,step(now){t=now%24;const country=!steer&&now%48>=24||steer&&!paint,mark=paint&&!country;
     d=t<9?60-t*5.6:t<13?9.6:9.6+(t-13)*18;
-    o=steer?steer(now):t<15?0:t<18?-.95*(t-15)/3:t<19?-.95:t<21?-.95*(21-t)/2:0;   // drifts left, then returns
+    o=steer?steer(now):t<15?0:t<18?-1.35*(t-15)/3:t<19?-1.35:t<21?-1.35*(21-t)/2:0;   // drifts left, then returns
     x.fillStyle='rgb(205,209,212)';x.fillRect(0,0,960,540);
     for(let z=120;z>3;z*=.93){const n=z*.93;quad(-60,60,z,n,mix(70,88,52,z));if(country)quad(-1.95,2.6,z,n,mix(74,72,70,z));else quad(-2.3,5.7,z,n,mix(58,60,64,z));if(mark){quad(-1.82,-1.68,z,n,mix(235,235,225,z));quad(5.18,5.32,z,n,mix(235,235,225,z))}}
     const off=(now*7)%6;
@@ -427,7 +447,7 @@ function loop(){
     if(Math.abs(vid.videoWidth/vid.videoHeight-view.width/view.height)>.01)size(vid.videoWidth,vid.videoHeight);
     if(vid.currentTime===lastT){stale(now);return} lastT=vid.currentTime;lastMove=now}
   if(frame++%2===0) computeHaze(src);
-  const every=demo?.12:.15; wantDet=!demo&&!!model&&!detBusy&&now-fpsDet>every; wantLane=now-laneT>.1;
+  const every=demo?.12:.15; wantDet=!demo&&!!model&&!detBusy&&now-fpsDet>every; wantLane=!walking()&&now-laneT>.1;
   try{render(src)}catch(e){fatal(e.message);return}
   if(demo?now-fpsDet>every:wantDet){fpsDet=now;detect(now)}
   if(wantLane){laneT=now;laneStep(now);edgeStep(now)}
@@ -441,18 +461,18 @@ function hud(now){
   $('speed').firstChild.textContent=kmh===null?'--':Math.round(kmh);
   const blind=contrast<.022,dense=fogScore>.55;
   $('fog').textContent=blind?'Camera cannot see':dense?'Dense fog':fogScore>.25?'Fog':'Light or no fog';
-  $('stat').textContent=(demo?'Demo':modelState==='ready'?'Object alerts on':modelState==='loading'?'Object alerts loading':'Object alerts OFF')+' · '+(laneOn()?'Lane lines':edgeOn()?'Road edge':'No lane or edge')+' · '+fps+' fps';
+  $('stat').textContent=(demo?'Demo':modelState==='ready'?'Object alerts on':modelState==='loading'?'Object alerts loading':'Object alerts OFF')+' · '+(walking()?'Walking':laneOn()?'Lane lines':edgeOn()?'Road edge':'No lane or edge')+' · '+fps+' fps';
   blindSince=blind?blindSince||now:0;denseSince=dense?denseSince||now:0;
   if(now-startAt<4) return;
   if(blindSince&&now-blindSince>2) say('blind',2,{},20);
-  else if(dense&&kmh>CFG.fogSpeedLimit) say('speed',2,{},15);
-  else if(denseSince&&now-denseSince>2) say('dense',1,{},60);
+  else if(!walking()&&dense&&kmh>CFG.fogSpeedLimit) say('speed',2,{},15);
+  else if(denseSince&&now-denseSince>2) say(walking()?'stay':'dense',1,{},60);
   if(!demo&&modelState==='off') say('nodet',2,{},120);
 }
 const now0=()=>performance.now()/1000;
 function drawOver(){
   const W=over.width,H=over.height,u=Math.max(W,H)/1280;octx.clearRect(0,0,W,H);
-  if(sides&&now0()-lastMove<1.5)drawLanes(W,H,u);
+  if(sides&&!walking()&&now0()-lastMove<1.5)drawLanes(W,H,u);
   octx.font=`700 ${30*u}px system-ui`;octx.textBaseline='bottom';
   for(const o of boxes){const [x,y,w,h]=o.b;octx.lineWidth=(o.path?6:2)*u;octx.strokeStyle=o.path?'#ffd02e':'rgba(241,243,239,.7)';octx.strokeRect(x*W,y*H,w*W,h*H);
     if(o.path){const s=OBJ[o.c][$('lang').value==='hi'?2:1]+' ~'+Math.round(o.d)+' m',tw=octx.measureText(s).width+16*u,ty=Math.max(38*u,y*H);
@@ -469,7 +489,7 @@ async function begin(kind,file){
   $('err').hidden=true;roll0=null;lean=0;
   try{window.DeviceMotionEvent?.requestPermission?.().catch(()=>{})}catch{}   // iPhone asks once; used only to sense leaning
   try{audio??=new (window.AudioContext||webkitAudioContext)();audio.resume()}catch{}
-  lastSaid={};speakingPri=0;say('on',1);           // spoken inside the tap, so phones allow later speech
+  lastSaid={};speakingPri=0;say(walking()?'on1':'on',1);           // spoken inside the tap, so phones allow later speech
   try{
     if(!gl)initGL();
     if(kind==='demo'){demo=makeDemo();size(960,540)}
