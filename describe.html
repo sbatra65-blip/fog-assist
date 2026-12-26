@@ -71,10 +71,12 @@ const DEPTH_URL='https://huggingface.co/Rishabh12j/depth-anything-v2-metric-indo
 // stairs model trained for this app on Open Images photos (CC BY); see STAIRS.md
 const STAIR_URLS=[...(location.protocol.startsWith('http')?[new URL('stairs.onnx?v=3',location.href).href]:[]),'https://sbatra65-blip.github.io/fog-assist/stairs.onnx?v=3'];
 
-const NAME_URLS=STAIR_URLS.map(u=>u.replace('stairs.onnx?v=3','vehicles.onnx?v=1'));   // names Indian vehicles; see VEHICLES.md
+const NAME_URLS=STAIR_URLS.map(u=>u.replace('stairs.onnx?v=3','vehicles.onnx?v=1')),OBJECT_URLS=STAIR_URLS.map(u=>u.replace('stairs.onnx?v=3','objects.onnx?v=1')),HOME_URLS=STAIR_URLS.map(u=>u.replace('stairs.onnx?v=3','home.onnx?v=1'));   // names Indian vehicles; see VEHICLES.md; objects and home things: OBJECTS.md
 
 /* ---------- words ---------- */
-const HI={vehicle:'गाड़ी',auto:'ऑटो',person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन','fire hydrant':'हाइड्रेंट'};
+const HI={vehicle:'गाड़ी',auto:'ऑटो',person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन','fire hydrant':'हाइड्रेंट',microwave:'माइक्रोवेव',bottle:'बोतल',door:'दरवाज़ा',switchboard:'स्विच बोर्ड',cupboard:'अलमारी',drawers:'दराज़',shelf:'शेल्फ़',mirror:'आईना','washing machine':'वॉशिंग मशीन',stove:'चूल्हा',tap:'नल',window:'खिड़की',curtain:'पर्दा',fan:'पंखा'};
+// names as people here say them
+const EN={couch:'Sofa','dining table':'Table','potted plant':'Plant',tv:'TV',refrigerator:'Fridge',backpack:'Bag',handbag:'Bag'};
 const T={
  en:{title:'Describe Around Me',start:'Tap to start',go:'Tap to describe',walk:'Walking',paused:'Paused',pause:'Pause',every:'While walking, speak every',steps:n=>n+' steps',cal:'Set distance',resume:'Speaking on.',pausedSay:'Paused.',
   st:{up:'Stairs up',down:'Stairs down',maybe:'Stairs, maybe down',any:'Stairs'},stNow:'Stairs ahead.',stStop:'Stop. Stairs down.',
@@ -134,7 +136,7 @@ const hear=i=>heard.set((i.n0||i.name)+i.dir,{t:now(),d:i.d??9});
 const phrase=(i,moving)=>i.name+(i.dir===1?'':' '+L.dir[i.dir])+(i.mv&&(moving||i.mv==='come')?' '+L.mv[i.mv]:'')+(i.d===null?'':', '+L.m(metres(i.d)))+'.';
 
 /* ---------- models ---------- */
-let namesReady=false,objModel=null,objState='loading',depthState='loading',stairState='loading',pct=0,worker=null,jobs=new Map(),jobId=0;
+const more={};let namesReady=false,objModel=null,objState='loading',depthState='loading',stairState='loading',pct=0,worker=null,jobs=new Map(),jobId=0;
 const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('blocked'));document.head.append(s)});
 const objReady=(async()=>{try{
   await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
@@ -144,7 +146,7 @@ const objReady=(async()=>{try{
 const WORKER=`
 import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs';
 ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';ort.env.wasm.numThreads=1;
-let s,st,sv;
+let s,st,sv,so,sh;
 async function fetchModel(url,quiet){
   let c;try{c=await caches.open('describe-depth-1');const hit=await c.match(url);if(hit)return await hit.arrayBuffer()}catch{}
   const r=await fetch(url);if(!r.ok)throw Error('model '+r.status);const n=+r.headers.get('content-length')||27284935,rd=r.body.getReader(),parts=[];let got=0,last=-1;
@@ -153,6 +155,9 @@ async function fetchModel(url,quiet){
 onmessage=async e=>{const m=e.data;try{
   if(m.stairs){let e;for(const u of m.stairs)try{st=await ort.InferenceSession.create(await fetchModel(u,true),{executionProviders:['wasm']});postMessage({stairsReady:1});return}catch(x){e=x}postMessage({stairsReady:0,error:String(e)});return}
   if(m.names){for(const u of m.names)try{sv=await ort.InferenceSession.create(await fetchModel(u,true),{executionProviders:['wasm']});postMessage({namesReady:1});return}catch(x){}return}
+  if(m.more){for(const [k,urls] of m.more)for(const u of urls)try{const q=await ort.InferenceSession.create(await fetchModel(u,true),{executionProviders:['wasm']});if(k==='objects')so=q;else sh=q;postMessage({more:k});break}catch(x){}return}
+  if(m.ox){const r=await so.run({pixel_values:new ort.Tensor('float32',m.ox,[1,3,640,640])});postMessage({id:m.id,l:r.logits.data,b:r.pred_boxes.data,n:r.logits.dims[1],c:r.logits.dims[2]});return}
+  if(m.hx){const r=await sh.run({x:new ort.Tensor('float32',m.hx,[1,3,256,256])});postMessage({id:m.id,p:r.p.data});return}
   if(m.vx){const r=await sv.run({x:new ort.Tensor('float32',m.vx,[1,3,128,128])});postMessage({id:m.id,p:r.p.data});return}
   if(m.sx){const r=await st.run({x:new ort.Tensor('float32',m.sx,[1,3,224,224])});postMessage({id:m.id,p:r.p.data});return}
   if(m.url){s=await ort.InferenceSession.create(await fetchModel(m.url),{executionProviders:['wasm']});postMessage({ready:1});return}
@@ -160,9 +165,9 @@ onmessage=async e=>{const m=e.data;try{
 }catch(x){postMessage({id:m.id,error:String(x&&x.message||x),load:!!m.url})}}`;
 try{worker=new Worker(URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'})),{type:'module'});
   worker.onerror=()=>{if(depthState==='loading'){depthState='off';showState()}};
-  worker.onmessage=e=>{const m=e.data;if(m.pct!==undefined){pct=m.pct;showState();return}if(m.ready){depthState='ready';showState();return}if(m.namesReady){namesReady=true;return}if(m.stairsReady!==undefined){stairState=m.stairsReady?'ready':'off';if(m.error)console.warn(m.error);return}if(m.load){depthState='off';console.warn(m.error);showState();return}
+  worker.onmessage=e=>{const m=e.data;if(m.pct!==undefined){pct=m.pct;showState();return}if(m.ready){depthState='ready';showState();return}if(m.more){more[m.more]=true;return}if(m.namesReady){namesReady=true;return}if(m.stairsReady!==undefined){stairState=m.stairsReady?'ready':'off';if(m.error)console.warn(m.error);return}if(m.load){depthState='off';console.warn(m.error);showState();return}
     const j=jobs.get(m.id);if(j){jobs.delete(m.id);m.error?j.no(Error(m.error)):j.ok(m)}};
-  worker.postMessage({stairs:STAIR_URLS});worker.postMessage({url:DEPTH_URL});worker.postMessage({names:NAME_URLS})}catch{depthState='off'}
+  worker.postMessage({stairs:STAIR_URLS});worker.postMessage({url:DEPTH_URL});worker.postMessage({names:NAME_URLS});worker.postMessage({more:[['objects',OBJECT_URLS],['home',HOME_URLS]]})}catch{depthState='off'}
 const usable=()=>objState!=='loading'&&depthState!=='loading';
 function showState(){const t=!usable()?L.loading(depthState==='loading'?pct:95):objState==='off'&&depthState==='off'?L.both:depthState==='off'?L.noDepth:objState==='off'?L.noObj:L.ready;$('state').textContent=t}
 
@@ -205,12 +210,12 @@ function bySize(n,b,W,H){const h=TALL[n];
 // Speckled floors such as terrazzo turn to noise when shrunk in one jump, and that hides low things standing on them.
 // So shrink by halves to twice the size needed, then average each 2 x 2 block.
 const sc=[document.createElement('canvas'),document.createElement('canvas')];
-function softShrink(src,W,H,w,h){let a=src,k=0;while(W>4*w){const t=sc[k];t.width=W=Math.ceil(W/2);t.height=H=Math.ceil(H/2);const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(a,0,0,W,H);a=t;k=1-k}
+function softShrink(src,W,H,w,h,bright=true){let a=src,k=0;while(W>4*w){const t=sc[k];t.width=W=Math.ceil(W/2);t.height=H=Math.ceil(H/2);const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(a,0,0,W,H);a=t;k=1-k}
   dc.width=2*w;dc.height=2*h;dx.imageSmoothingQuality='high';dx.drawImage(a,0,0,2*w,2*h);
   const p=dx.getImageData(0,0,2*w,2*h).data,o=new Float32Array(3*w*h),r=8*w;
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){const q=j*2*r+i*8;for(let c=0;c<3;c++)o[(j*w+i)*3+c]=(p[q+c]+p[q+4+c]+p[q+r+c]+p[q+r+4+c])/4}
   // in dim light low things fade from the depth map, so brighten a dark picture first
-  let m=0;for(const v of o)m+=v;const g=Math.min(2.5,.58*255/(m/o.length+1));if(g>1)for(let i=0;i<o.length;i++)o[i]=Math.min(255,o[i]*g);return o}
+  if(!bright)return o;let m=0;for(const v of o)m+=v;const g=Math.min(2.5,.58*255/(m/o.length+1));if(g>1)for(let i=0;i<o.length;i++)o[i]=Math.min(255,o[i]*g);return o}
 function floorThings(D,w,h,f,u){
   const N=w*h,at=(i,j)=>{const Z=D[j*w+i];return[(i-w/2)/f*Z,(j-h/2)/f*Z,Z]},dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   const Q=[];for(let j=h*.45|0;j<h;j+=5)for(let i=2;i<w;i+=5)Q.push(at(i,j));
@@ -265,7 +270,7 @@ async function depthOf(src,W,H,useTilt,low=false){
   const slope=cells=>{if(!u)return null;const F=[-u[0]*u[2],-u[1]*u[2],1-u[2]*u[2]],nf=Math.hypot(...F)||1;let n=0,a=0,b=0,q=[];
     for(const c of cells){const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=3)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=3){const Z=D[(j|0)*w+(i|0)],X=(i-w/2)/f*Z,Y=(j-h/2)/f*Z;q.push([(X*F[0]+Y*F[1]+Z*F[2])/nf,X*u[0]+Y*u[1]+Z*u[2]])}}
     if(q.length<60)return null;const md=q.reduce((e,p)=>e+p[0],0)/q.length,mh=q.reduce((e,p)=>e+p[1],0)/q.length;for(const [x,y] of q){a+=(x-md)*(y-mh);b+=(x-md)**2}return Math.atan2(a/b,1)*180/Math.PI};
-  const cellD=c=>{const z=[];const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=2)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=2)z.push(D[(j|0)*w+(i|0)]*s);z.sort((a,b)=>a-b);return z[z.length*.3|0]};
+  const cellD=(c,g=7)=>{const z=[];const cx=c%g,cy=c/g|0;for(let j=cy*h/g|0;j<(cy+1)*h/g;j+=2)for(let i=cx*w/g|0;i<(cx+1)*w/g;i+=2)z.push(D[(j|0)*w+(i|0)]*s);z.sort((a,b)=>a-b);return z[z.length*.3|0]};
   // stairs going down lie wholly below eye level; a full flight going up rises above it
   const below=cells=>{if(!u)return false;const j=Math.min(...cells.map(c=>c/7|0))*h/7;return -(u[1]*(j-h/2)/f+u[2])>.12};
   return{near,at,s,low:fl||{things:[],drops:[],fit:0},slope,below,cellD,centre:m[m.length>>1],tilt:!!u}}
@@ -291,6 +296,33 @@ async function nameVehicle(src,W,H,n,b){if(!namesReady||n!=='vehicle'&&n!=='car'
   for(let i=0;i<q;i++)for(let c=0;c<3;c++)x[c*q+i]=(px[i*4+c]/255-M[c])/S[c];
   const id=++jobId;try{const r=await new Promise((ok,no)=>{jobs.set(id,{ok,no});worker.postMessage({id,vx:x},[x.buffer]);setTimeout(()=>{if(jobs.delete(id))no(Error('timeout'))},8000)});
     const p=Array.from(r.p),k=p.indexOf(Math.max(...p));return p[k]>=SURE[KIND[k]]?KIND[k]:n==='car'&&p[1]>.3?'car':'vehicle'}catch{return n}}
+/* A slower, better detector and a model of things in homes and shops. Used when standing still, on a tap, and for photos.
+   While walking the fast detector is used alone, because old news is wrong news. */
+const ask=(k,x,ms=15000)=>new Promise((ok,no)=>{const id=++jobId;jobs.set(id,{ok,no});worker.postMessage({id,[k]:x},[x.buffer]);setTimeout(()=>{if(jobs.delete(id))no(Error('timeout'))},ms)});
+const NAMES80='person,bicycle,car,motorcycle,airplane,bus,train,truck,boat,traffic light,fire hydrant,stop sign,parking meter,bench,bird,cat,dog,horse,sheep,cow,elephant,bear,zebra,giraffe,backpack,umbrella,handbag,tie,suitcase,frisbee,skis,snowboard,sports ball,kite,baseball bat,baseball glove,skateboard,surfboard,tennis racket,bottle,wine glass,cup,fork,knife,spoon,bowl,banana,apple,sandwich,orange,broccoli,carrot,hot dog,pizza,donut,cake,chair,couch,potted plant,bed,dining table,toilet,tv,laptop,mouse,remote,keyboard,cell phone,microwave,oven,toaster,sink,refrigerator,book,clock,vase,scissors,teddy bear,hair drier,toothbrush'.split(',');
+const SKIP=new Set(['bottle','fire hydrant','parking meter','stop sign']);
+// clay pots look like toilets and a pit like a bed, so indoor names need more certainty, and are dropped when road vehicles are in view
+const INDOOR=new Set(['toilet','bed','sink','oven','refrigerator','microwave','tv','couch','dining table','drawers','cupboard','shelf','mirror','washing machine','stove','tap','fan','switchboard']),TOUGH={toilet:.8,bed:.75,sink:.7,oven:.75,refrigerator:.75,microwave:.7,bench:.65};
+let roadAt=-99;
+async function goodObjects(src,W,H){if(!more.objects)return null;
+  const px=softShrink(src,W,H,640,640,false),n=640*640,x=new Float32Array(3*n);for(let i=0;i<n;i++)for(let c=0;c<3;c++)x[c*n+i]=px[i*3+c]/255;
+  const r=await ask('ox',x,25000),out=[];
+  for(let q=0;q<r.n;q++){let k=0,v=-99;for(let c=0;c<r.c;c++)if(r.l[q*r.c+c]>v){v=r.l[q*r.c+c];k=c}const p=1/(1+Math.exp(-v)),nm=NAMES80[k];if(p<(nm==='bed'?.5:TOUGH[nm]||.5)||!HI[nm]||SKIP.has(nm)||nm==='train'&&p<.8)continue;
+    const [cx,cy,w,h]=r.b.slice(q*4,q*4+4),b=[Math.max(0,cx-w/2),Math.max(0,cy-h/2),w,h];b[2]=Math.min(1-b[0],w);b[3]=Math.min(1-b[1],h);if(w*h<.0015)continue;
+    if(out.some(o=>o.n===nm&&overlap(o.b,b)>.6))continue;out.push({n:nm,p,b})}
+  out.sort((a,b)=>b.p-a.p);
+  // a wide centre table in front of a sofa looks like a bed to the detector
+  if(out.some(o=>o.n==='couch'&&o.p>.7))for(const o of out)if(o.n==='bed')o.n='dining table';
+  for(let i=out.length;i--;)if(out[i].n==='bed'&&out[i].p<TOUGH.bed)out.splice(i,1);
+  return out.filter((o,i)=>!out.some((q,j)=>j<i&&overlap(q.b,o.b)>.6)).map(o=>({n:known(o.n),b:o.b}))}
+const HOME=['door','switchboard','cupboard','drawers','shelf','mirror','washing machine','stove','tap','window','curtain','fan'],HOME_ON={door:.6,switchboard:.65,cupboard:.72,drawers:.65,shelf:.65,mirror:.8,'washing machine':.8,stove:.7,tap:.7,window:.75,curtain:.7,fan:.85},MINOR=new Set(['window','curtain','fan']);   // minor things are only said on a tap
+const hs=document.createElement('canvas');hs.width=hs.height=256;const hx=hs.getContext('2d',{willReadFrequently:true});
+async function homeThings(src,W,H){if(!more.home)return[];shrink(src,0,0,W,H,hx,256);const px=hx.getImageData(0,0,256,256).data,n=65536,x=new Float32Array(3*n),M=[.485,.456,.406],S=[.229,.224,.225];
+  for(let i=0;i<n;i++)for(let c=0;c<3;c++)x[c*n+i]=(px[i*4+c]/255-M[c])/S[c];
+  const {p}=await ask('hx',x),out=[];
+  HOME.forEach((nm,k)=>{const g=Array.from(p.slice(k*64,k*64+64)),sc=[...g].sort((a,b)=>b-a).slice(0,3).reduce((a,b)=>a+b)/3;if(sc<(HOME_ON[nm]||.6))return;
+    const cells=g.map((v,i)=>v>.45?i:-1).filter(i=>i>=0);if(!cells.length)return;const xs=cells.map(c=>c%8),ys=cells.map(c=>c>>3),x0=Math.min(...xs),y0=Math.min(...ys);
+    out.push({n:nm,cells,p:sc,x:xs.reduce((a,b)=>a+b+.5,0)/xs.length/8,b:[x0/8,y0/8,(Math.max(...xs)+1-x0)/8,(Math.max(...ys)+1-y0)/8]})});return out}
 const FLOOR=[.15,.45,.85,.75];      // stairs going down look flat and thin from the landing, so also look at the floor ahead, enlarged
 async function stairsIn(src,W,H){if(stairState!=='ready')return null;
   const a=await stairGrid(src,W,H,[0,0,1,1]);let cells=[],score=a.score,zoom=false;
@@ -351,7 +383,7 @@ async function watchStairs(){const t=now();if(stairBusy||stairState!=='ready'||t
   try{const r=await stairsIn(vid,vid.videoWidth,vid.videoHeight);if(r&&r.zoom&&now()-notStairsAt<4)r.cells=[];stairHits=r&&r.cells.length?stairHits+1:Math.max(0,stairHits-1);
     if(stairHits>=2&&r.cells.length&&running&&!paused&&!busy&&!beeping&&now()-stairSaid>(walking()?8:25)&&canSpeak(4)){stairSaid=now();stairTone();speak(L.stNow,true,4);lastFull=0}   // the up or down detail follows in the next description
   }catch(e){console.warn(e)}finally{stairBusy=false}}
-const nameOf=n=>$('lang').value==='hi'?HI[n]||n:n[0].toUpperCase()+n.slice(1);
+const nameOf=n=>$('lang').value==='hi'?HI[n]||n:EN[n]||n[0].toUpperCase()+n.slice(1);
 let alertAt=-9,moveAt=-9;
 function announce(){const t=now(),live=tracks.filter(k=>k.run>=3&&k.d);
   // a vehicle coming at you interrupts everything else
@@ -377,8 +409,15 @@ async function look(src,W,H,live){
   if(live&&badTilt())return{text:L.tilt};
   const c=$('seen'),cx=c.getContext('2d'),k=640/Math.max(W,H);c.width=W*k;c.height=H*k;cx.drawImage(src,0,0,c.width,c.height);f0.width=W;f0.height=H;f0.getContext('2d').drawImage(src,0,0,W,H);   // freeze one frame for both models
   let objs=[],dep=null;
-  const [o,d,z]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore-.1):[],depthState==='ready'?depthOf(live?f0:src,W,H,live,true):null,stairsIn(live?f0:src,live?f0.width:W,live?f0.height:H)]);
+  const deep=!live||!walking(),im=live?f0:src;
+  const [o,d,z,go,ho]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore-.1):[],depthState==='ready'?depthOf(live?f0:src,W,H,live,true):null,stairsIn(live?f0:src,live?f0.width:W,live?f0.height:H),deep?goodObjects(im,W,H):null,deep?homeThings(im,W,H):[]]);
   if(o.status==='fulfilled')objs=o.value.filter(o=>HI[o.class]&&(o.class!=='train'||o.score>.8)&&o.score>=(MOVERS.has(o.class)?CFG.minScore-.1:CFG.minScore)).map(o=>({n:known(o.class,o.score),b:[o.bbox[0]/c.width,o.bbox[1]/c.height,o.bbox[2]/c.width,o.bbox[3]/c.height]})).filter(o=>!ownLegs(o.n,o.b));
+  if(go.status==='fulfilled'&&go.value)objs=go.value.filter(o=>!ownLegs(o.n,o.b));
+  // dark drawers look like an oven, and a big switchboard like a fridge: the home model knows better
+  if(ho.status==='fulfilled')objs=objs.filter(o=>!(['oven','refrigerator','microwave','tv'].includes(o.n)&&ho.value.some(t=>['switchboard','drawers','cupboard','washing machine','stove','shelf'].includes(t.n)&&overlap(t.b,o.b)>.2)));
+  let home=ho.status==='fulfilled'?ho.value:[];
+  if(objs.some(o=>VEH.has(o.n)&&o.n!=='bicycle'))roadAt=live?now():-99;
+  if(objs.some(o=>VEH.has(o.n)&&o.n!=='bicycle')||live&&now()-roadAt<20){objs=objs.filter(o=>!INDOOR.has(o.n));home=home.filter(t=>!INDOOR.has(t.n))}
   objs=await Promise.all(objs.map(async o=>({...o,n:await nameVehicle(live?f0:src,W,H,o.n,o.b)})));
   if(d.status==='fulfilled')dep=d.value;else console.warn(d.reason);
   if(o.status!=='fulfilled'&&!dep)return{text:L.both};
@@ -386,20 +425,21 @@ async function look(src,W,H,live){
     const f=q.length?clamp(q[q.length>>1],.5,2):1,old=scene;scene=live?clamp(scene*Math.pow(clamp(scene*f,.5,2)/scene,q.length?.6:0)*(q.length?1:Math.pow(1/scene,.1)),.5,2):clamp(f,.5,2);
     const k=scene/old,at=dep.at;dep.k=k;const kn=Math.min(k*old,1.25)/old;dep.near=dep.near.map(z=>z===null?null:z*kn);/* never push close obstacles far away */dep.at=b=>{const z=at(b);return z===null?null:z*k}}
   const hi=$('lang').value==='hi',items=[];
-  for(const o of objs)items.push({name:hi?HI[o.n]||o.n:o.n[0].toUpperCase()+o.n.slice(1),n0:o.n,mv:live?movingOf(o.n,o.b):null,dir:third(o.b[0]+o.b[2]/2),d:bySize(o.n,o.b,c.width,c.height)??(dep?dep.at(o.b):null),b:o.b});
+  for(const o of objs)items.push({name:nameOf(o.n),n0:o.n,mv:live?movingOf(o.n,o.b):null,dir:third(o.b[0]+o.b[2]/2),d:bySize(o.n,o.b,c.width,c.height)??(dep?dep.at(o.b):null),b:o.b});
   const sv=z.status==='fulfilled'&&z.value;
+  for(const t of home){const ds=dep?t.cells.map(c=>dep.cellD(c,8)*(dep.k||1)).sort((a,b)=>a-b):[];items.push({name:nameOf(t.n),n0:t.n,home:true,dir:third(t.x),d:ds.length?ds[ds.length*.25|0]:null,b:t.b})}
   // second opinion: a weak "stairs" exactly where the depth map shows an object on a flat floor is that object, such as a carton
   if(dep&&sv&&sv.cells.length&&sv.zoom&&dep.low.fit>.8&&dep.low.things.some(q=>sv.cells.filter(c=>{const x=(c%7+.5)/7,y=((c/7|0)+.5)/7;return x>q.b[0]-.08&&x<q.b[0]+q.b[2]+.08&&y>q.b[1]-.08&&y<q.b[1]+q.b[3]+.08}).length>=.6*sv.cells.length)){sv.cells=[];if(live)notStairsAt=now()}
   if(dep&&!(sv&&sv.cells.length)){                                             // on stairs every step stands above the floor, so stairs are left to the stairs warning
     const inside=(a,b)=>Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]))/(a[2]*a[3]||1);
-    const lo=dep.low.things.find(q=>!items.some(t=>t.b&&inside(q.b,t.b)>.4));         // the nearest one that has no name yet
+    const lo=dep.low.things.find(q=>!items.some(t=>t.b&&inside(q.b,t.b)>(t.home?.8:.4)&&(!t.home||t.d===null||Math.abs(t.d-q.d)<.8)));         // the nearest one that has no name yet
     if(lo)items.push({name:L.low,n0:'low',dir:lo.l<.25&&lo.r>-.25?1:lo.l>0?2:0,d:Math.max(.1,lo.d),b:lo.b});
     const dr=dep.low.drops[0];if(dr)items.push({name:L.drop,n0:'drop',dir:1,d:Math.max(.1,dr.d)})}
   if(dep)dep.near.forEach((z,i)=>{if(z===null||z>CFG.nearM)return;
     const covers=items.some(t=>t.b&&t.d!==null&&t.b[0]<(i+1)/3-.05&&t.b[0]+t.b[2]>i/3+.05&&t.d<z*1.35+.5);   // already named
     if(!covers)items.push({name:L.unknown,dir:i,d:z})});
   if(sv&&sv.cells.length){const a=dep?dep.slope(sv.cells):null,k=a===null?'any':dep.below(sv.cells)?(a<-6?'down':a<20?'maybe':'any'):a>14?'up':'any',low=Math.max(...sv.cells.map(c=>c/7|0)),fs=sv.cells.filter(c=>(c/7|0)>=low-1);
-    let d0=dep?Math.min(...fs.map(dep.cellD))*(dep.k||1):null;
+    let d0=dep?Math.min(...fs.map(c=>dep.cellD(c)))*(dep.k||1):null;
     for(let i=items.length;i--;)if(items[i].name===L.unknown&&sv.cells.some(c=>third((c%7+.5)/7)===items[i].dir))items.splice(i,1);   // the "something close" was the stairs
     items.push({name:L.st[k],dir:sv.dir,d:d0,stairs:k,slope:a})}
   items.sort((a,b)=>(b.stairs?1:0)-(a.stairs?1:0)||(a.d??99)-(b.d??99));
@@ -409,8 +449,9 @@ async function look(src,W,H,live){
   // say "left and right" once instead of repeating the same sentence
   const out=[];for(const t of say){const p=t.name===L.unknown&&out.find(x=>x.name===t.name&&x.m===t.m);if(p)p.dirs.push(t.dir);else out.push({...t,dirs:[t.dir]})}
   // in a busy street, far things only hide the near ones
-  const near=out.filter(s=>s.stairs||s.m===null||s.m<=6),plural=(n,k)=>k<2||$('lang').value==='hi'?n:n==='Person'?'people':n==='Bus'?'buses':n==='Bench'?'benches':n===L.unknown?n:n.toLowerCase()+'s';
-  const parts=(near.length?near:out).slice(0,3).map(s=>(s.n>1?s.n+' ':'')+plural(s.name,s.n)+(s.dirs.length>1?' '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and '):s.dir===1?'':' '+L.dir[s.dir])+(s.mv?' '+L.mv[s.mv]:'')+(s.m===null?'':', '+L.m(s.m))+'.');
+  const near=out.filter(s=>s.stairs||s.m===null||s.m<=6),plural=(n,k)=>k<2||$('lang').value==='hi'?n:n==='Person'?'people':n===L.unknown||n==='Drawers'||n===L.low?n:n==='Shelf'?'shelves':n.toLowerCase()+(/(s|ch)$/.test(n)?'es':'s');
+  const top=(near.length?near:out).slice(0,3),goal=(near.length?near:out).slice(3).find(s=>s.n0==='door'||s.n0==='switchboard');if(goal&&top.length>2&&!top[2].stairs)top[2]=goal;   // what people look for
+  const parts=top.map(s=>(s.n>1?s.n+' ':'')+plural(s.name,s.n)+(s.dirs.length>1?' '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and '):s.dir===1?'':' '+L.dir[s.dir])+(s.mv?' '+L.mv[s.mv]:'')+(s.m===null?'':', '+L.m(s.m))+'.');
   const note=!dep?L.noDepth+' ':objState==='off'?L.noObj+' ':'';
   return{text:note+(parts.length?parts.join(' '):L.none),items,dep,parts}}
 
@@ -473,7 +514,7 @@ async function autoLoop(){
       const news=out.filter(i=>isNews(i)).slice(0,1);if(out.length&&!news.length)continue;   // already told
       if(!out.length){tone(220,0,.05,.18);continue}                          // soft tick: working, nothing to name
       news.forEach(hear);speak(news.map(i=>phrase(i)).join(' '),true,1)
-    }else if(full){lastFull=now();rot=[0,0,0];said=steps;const news=r.items.filter(i=>i.stairs||i.d===null||i.d<=6).filter(i=>isNews(i)).slice(0,2);if(news.length){if(speak(news.map(i=>phrase(i)).join(' '),true,1))news.forEach(hear)}else if(!r.items.length)tone(220,0,.05,.18)}
+    }else if(full){lastFull=now();rot=[0,0,0];said=steps;const news=r.items.filter(i=>(i.stairs||i.d===null||i.d<=6)&&!MINOR.has(i.n0)).filter(i=>isNews(i)).slice(0,2);if(news.length){if(speak(news.map(i=>phrase(i)).join(' '),true,1))news.forEach(hear)}else if(!r.items.length)tone(220,0,.05,.18)}
   }}finally{autoLoop.on=false}}
 
 /* ---------- one-time distance setting, for a helper ---------- */
