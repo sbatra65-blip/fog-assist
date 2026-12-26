@@ -69,10 +69,10 @@ const CFG={
 const DEPTH_URL='https://huggingface.co/Rishabh12j/depth-anything-v2-metric-indoor-small-ONNX/resolve/9997d351b740748a0e9d6fa9ccd307a2d7553732/onnx/model_quantized.onnx';
 
 // stairs model trained for this app on Open Images photos (CC BY); see STAIRS.md
-const STAIR_URLS=[...(location.protocol.startsWith('http')?[new URL('stairs.onnx?v=1',location.href).href]:[]),'https://sbatra65-blip.github.io/fog-assist/stairs.onnx?v=1'];
+const STAIR_URLS=[...(location.protocol.startsWith('http')?[new URL('stairs.onnx?v=2',location.href).href]:[]),'https://sbatra65-blip.github.io/fog-assist/stairs.onnx?v=2'];
 
 /* ---------- words ---------- */
-const HI={person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन',bottle:'बोतल',cup:'कप',book:'किताब','fire hydrant':'हाइड्रेंट'};
+const HI={vehicle:'गाड़ी',person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन','fire hydrant':'हाइड्रेंट'};
 const T={
  en:{title:'Describe Around Me',start:'Tap to start',go:'Tap to describe',walk:'Walking',paused:'Paused',pause:'Pause',every:'While walking, speak every',steps:n=>n+' steps',cal:'Set distance',resume:'Automatic speaking on.',pausedSay:'Automatic speaking paused. Swipe down, or press Pause, to turn it on again.',
   st:{up:'Stairs going up',down:'Stairs going down',any:'Stairs'},stNow:'Careful. Stairs ahead.',stStop:'Stop. Stairs going down, very close.',
@@ -168,7 +168,10 @@ addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity,a=e.a
 const dc=document.createElement('canvas'),dx=dc.getContext('2d',{willReadFrequently:true});
 // Distance correction = lens/model factor (fixed, or set once with "Set distance") x scene factor (from things of known size).
 let base=+store.get('fa-depth','')||CFG.scale,scene=1;const scaleNow=()=>base*scene;
-const TALL={person:1.62,car:1.5,bus:3,truck:2.8,motorcycle:1.3,bicycle:1.1};
+// The detector does not know auto-rickshaws and calls them "bus" or "truck", mostly without much confidence.
+// Call those "vehicle" and use an auto's height (1.7 m), otherwise they read far too distant.
+const known=(c,p)=>(c==='bus'||c==='truck')&&p<.8?'vehicle':c;
+const TALL={vehicle:1.7,person:1.62,car:1.5,bus:3,truck:2.8,motorcycle:1.3,bicycle:1.1};
 // distance from real height, only for things seen whole
 function bySize(n,b,W,H){const h=TALL[n];
   // a person so close that head or feet are out of the picture: use shoulder width instead of height
@@ -197,7 +200,7 @@ async function depthOf(src,W,H,useTilt){
   return{near,at,s,slope,cellD,centre:m[m.length>>1],tilt:!!u}}
 
 /* ---------- stairs ---------- */
-const STAIR_ON=.5,STAIR_FLOOR=.58;
+const STAIR_ON=.5,STAIR_FLOOR=.65;
 const zc=document.createElement('canvas');zc.width=zc.height=224;const zx=zc.getContext('2d',{willReadFrequently:true});
 // Shrink by halves: one big jump turns speckled floors such as terrazzo into noise that hides the step edges.
 const hc=[document.createElement('canvas'),document.createElement('canvas')];
@@ -225,7 +228,7 @@ const badTilt=()=>up&&now()-upAt<1&&Math.abs(up[2])>.62;      // more than about
 /* ---------- coming, going and crossing ----------
    Each person or vehicle is followed from frame to frame. How fast its picture grows gives its closing speed;
    the walker's own speed is taken off, so a parked car does not count as coming. */
-const MOVERS=new Set(['person','bicycle','motorcycle','car','bus','truck','train','dog','cow','horse']),VEH=new Set(['bicycle','motorcycle','car','bus','truck','train']);
+const MOVERS=new Set(['person','bicycle','motorcycle','car','bus','truck','vehicle','train','dog','cow','horse']),VEH=new Set(['bicycle','motorcycle','car','bus','truck','vehicle','train']);
 let tracks=[],trackId=0;
 const overlap=(a,b)=>{const w=Math.max(0,Math.min(a[0]+a[2],b[0]+b[2])-Math.max(a[0],b[0])),h=Math.max(0,Math.min(a[1]+a[3],b[1]+b[3])-Math.max(a[1],b[1]));return w*h/(a[2]*a[3]+b[2]*b[3]-w*h)};
 const ownSpeed=()=>walking()&&stepAt.length>2?STEP*(stepAt.length-1)/(stepAt.at(-1)-stepAt[0]):0;
@@ -255,7 +258,7 @@ async function followLoop(){if(followLoop.on)return;followLoop.on=true;tracks=[]
   try{while(running){await new Promise(r=>setTimeout(r,50));if(!objModel||document.hidden||!fresh())continue;
     const W=vid.videoWidth,H=vid.videoHeight,k=480/Math.max(W,H);tc.width=W*k;tc.height=H*k;tx.drawImage(vid,0,0,tc.width,tc.height);const t=now();
     let o;try{o=await objModel.detect(tc,12,.4)}catch{continue}if(!running)break;
-    follow(o.filter(o=>MOVERS.has(o.class)).map(o=>({n:o.class,b:[o.bbox[0]/tc.width,o.bbox[1]/tc.height,o.bbox[2]/tc.width,o.bbox[3]/tc.height]})),t,tc.width,tc.height);
+    follow(o.filter(o=>MOVERS.has(o.class)).map(o=>({n:known(o.class,o.score),b:[o.bbox[0]/tc.width,o.bbox[1]/tc.height,o.bbox[2]/tc.width,o.bbox[3]/tc.height]})),t,tc.width,tc.height);
     if(!paused&&!busy&&!beeping)announce();watchStairs()}}finally{followLoop.on=false}}
 let stairAt=0,stairHits=0,stairSaid=-99,stairBusy=false;
 const stairTone=()=>[660,520,410].forEach((f,i)=>tone(f,0,.12,.4,i*.14));
@@ -289,13 +292,13 @@ async function look(src,W,H,live){
   if(live&&badTilt())return{text:L.tilt};
   const c=$('seen'),cx=c.getContext('2d'),k=640/Math.max(W,H);c.width=W*k;c.height=H*k;cx.drawImage(src,0,0,c.width,c.height);f0.width=W;f0.height=H;f0.getContext('2d').drawImage(src,0,0,W,H);   // freeze one frame for both models
   let objs=[],dep=null;
-  const [o,d,z]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore):[],depthState==='ready'?depthOf(c,c.width,c.height,live):null,stairsIn(live?f0:src,live?f0.width:W,live?f0.height:H)]);
-  if(o.status==='fulfilled')objs=o.value.filter(o=>HI[o.class]).map(o=>({n:o.class,b:[o.bbox[0]/c.width,o.bbox[1]/c.height,o.bbox[2]/c.width,o.bbox[3]/c.height]}));
+  const [o,d,z]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore-.1):[],depthState==='ready'?depthOf(c,c.width,c.height,live):null,stairsIn(live?f0:src,live?f0.width:W,live?f0.height:H)]);
+  if(o.status==='fulfilled')objs=o.value.filter(o=>HI[o.class]&&o.score>=(MOVERS.has(o.class)?CFG.minScore-.1:CFG.minScore)).map(o=>({n:known(o.class,o.score),b:[o.bbox[0]/c.width,o.bbox[1]/c.height,o.bbox[2]/c.width,o.bbox[3]/c.height]}));
   if(d.status==='fulfilled')dep=d.value;else console.warn(d.reason);
   if(o.status!=='fulfilled'&&!dep)return{text:L.both};
-  if(dep){const q=objs.map(o=>{const a=bySize(o.n,o.b,c.width,c.height),z=dep.at(o.b);return a&&z&&a<12?a/z:null}).filter(v=>v).sort((a,b)=>a-b);
+  if(dep){const q=objs.filter(o=>o.n!=='vehicle').map(o=>{const a=bySize(o.n,o.b,c.width,c.height),z=dep.at(o.b);return a&&z&&a<12?a/z:null}).filter(v=>v).sort((a,b)=>a-b);
     const f=q.length?clamp(q[q.length>>1],.5,2):1,old=scene;scene=live?clamp(scene*Math.pow(clamp(scene*f,.5,2)/scene,q.length?.6:0)*(q.length?1:Math.pow(1/scene,.1)),.5,2):clamp(f,.5,2);
-    const k=scene/old,at=dep.at;dep.k=k;dep.near=dep.near.map(z=>z===null?null:z*k);dep.at=b=>{const z=at(b);return z===null?null:z*k}}
+    const k=scene/old,at=dep.at;dep.k=k;const kn=Math.min(k*old,1.25)/old;dep.near=dep.near.map(z=>z===null?null:z*kn);/* never push close obstacles far away */dep.at=b=>{const z=at(b);return z===null?null:z*k}}
   const hi=$('lang').value==='hi',items=[];
   for(const o of objs)items.push({name:hi?HI[o.n]||o.n:o.n[0].toUpperCase()+o.n.slice(1),n0:o.n,mv:live?movingOf(o.n,o.b):null,dir:third(o.b[0]+o.b[2]/2),d:bySize(o.n,o.b,c.width,c.height)??(dep?dep.at(o.b):null),b:o.b});
   if(dep)dep.near.forEach((z,i)=>{if(z===null||z>CFG.nearM)return;
@@ -312,7 +315,9 @@ async function look(src,W,H,live){
   cx.lineWidth=4;cx.strokeStyle='#ffd02e';for(const t of items)if(t.b)cx.strokeRect(t.b[0]*c.width,t.b[1]*c.height,t.b[2]*c.width,t.b[3]*c.height);c.hidden=false;
   // say "left and right" once instead of repeating the same sentence
   const out=[];for(const t of say){const p=t.name===L.unknown&&out.find(x=>x.name===t.name&&x.m===t.m);if(p)p.dirs.push(t.dir);else out.push({...t,dirs:[t.dir]})}
-  const parts=out.slice(0,5).map(s=>(s.n>1?s.n+' ':'')+s.name+', '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and ')+(s.m===null?'':', '+L.m(s.m))+(s.mv?', '+L.mv[s.mv]:'')+'.');
+  // in a busy street, far things only hide the near ones
+  const near=out.filter(s=>s.stairs||s.m===null||s.m<=6),plural=(n,k)=>k<2||$('lang').value==='hi'?n:n==='Person'?'people':n==='Bus'?'buses':n==='Bench'?'benches':n===L.unknown?n:n.toLowerCase()+'s';
+  const parts=(near.length?near:out).slice(0,5).map(s=>(s.n>1?s.n+' ':'')+plural(s.name,s.n)+', '+s.dirs.sort().map(i=>L.dir[i]).join($('lang').value==='hi'?' और ':' and ')+(s.m===null?'':', '+L.m(s.m))+(s.mv?', '+L.mv[s.mv]:'')+'.');
   const note=!dep?L.noDepth+' ':objState==='off'?L.noObj+' ':'';
   return{text:note+(parts.length?parts.join(' ')+' '+L.tail:L.none),items,dep,parts}}
 

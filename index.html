@@ -113,7 +113,7 @@ $('lang').value=store.get('fa-lang','en');
 $('lang').onchange=()=>store.set('fa-lang',$('lang').value);
 
 /* ---------- objects: typical real height in metres, spoken names ---------- */
-const OBJ={person:[1.65,'Person','व्यक्ति'],bicycle:[1.2,'Bicycle','साइकिल'],motorcycle:[1.3,'Bike','बाइक'],car:[1.5,'Car','कार'],
+const OBJ={vehicle:[1.7,'Vehicle','गाड़ी'],person:[1.65,'Person','व्यक्ति'],bicycle:[1.2,'Bicycle','साइकिल'],motorcycle:[1.3,'Bike','बाइक'],car:[1.5,'Car','कार'],
  bus:[3,'Bus','बस'],truck:[2.9,'Truck','ट्रक'],cow:[1.4,'Cow','गाय'],dog:[.6,'Dog','कुत्ता'],horse:[1.6,'Animal','जानवर'],
  sheep:[.8,'Animal','जानवर'],elephant:[2.7,'Animal','जानवर'],train:[3.6,'Train','ट्रेन']};
 const SAY={
@@ -264,7 +264,7 @@ function iou(a,b){const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]),X=Math.min(a
    higher is recognised because it stays in the same place. That part is then painted over before detection.
    "My vehicle" sets it by hand. */
 let keep=1,ownBox=null,ownCand=[],probeAt=0;const ownMode=()=>store.get('fa-own','auto');
-const RIDE=new Set(['car','motorcycle','bicycle','bus','truck']);
+const RIDE=new Set(['vehicle','car','motorcycle','bicycle','bus','truck']);
 function setKeep(){const m=ownMode();keep=m==='auto'?1:+m;ownCand=[];ownBox=null;probeAt=0;$('own').textContent=m==='auto'?'My vehicle: auto':m==='1'?'My vehicle: show':'My vehicle: hide '+Math.round((1-m)*100)+'%'}
 function dropOwn(list,now,moving){             // boxes are shares of the whole picture
   if(walking())return list;
@@ -285,6 +285,7 @@ function dropOwn(list,now,moving){             // boxes are shares of the whole 
   return out}
 function onDetections(list,W,H,now){          // boxes are in 0..1 units
   const f=1/(2*Math.tan(CFG.hfov*Math.PI/360))*Math.max(W,H)/H; // focal length in picture heights
+  list=list.map(o=>(o.class==='bus'||o.class==='truck')&&o.score<.8&&!demo?{...o,class:'vehicle'}:o);   // autos are seen as low-confidence buses or trucks
   list=dropOwn(list,now,kmh!==null&&kmh>12);
   boxes=list.filter(o=>OBJ[o.class]&&o.score>=CFG.minScore).map(o=>({c:o.class,b:o.b,cut:o.b[1]+o.b[3]>keep-.015||o.b[1]<.01}));
   const next=[];
@@ -310,7 +311,7 @@ function onDetections(list,W,H,now){          // boxes are in 0..1 units
 }
 // On foot: a vehicle closing much faster than walking pace, anywhere in view, matters most.
 // A parked car also grows as you walk up to it, so closing speed separates the two.
-const VEH=new Set(['car','bus','truck','motorcycle','bicycle','train']);
+const VEH=new Set(['vehicle','car','bus','truck','motorcycle','bicycle','train']);
 function walkAlerts(now){
   const live=tracks.filter(t=>t.seen===now&&t.hits>=2);
   const c=live.filter(t=>t.hits>=4&&VEH.has(t.c)&&t.d<45&&t.ttc<6&&t.d/t.ttc>3.5).sort((a,b)=>a.ttc-b.ttc)[0];
