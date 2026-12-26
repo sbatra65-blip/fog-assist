@@ -74,6 +74,7 @@ select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--
     <label>Filter <input type="range" id="str" min="0" max="100" value="85" aria-label="Filter strength"></label>
     <button id="cmp" aria-pressed="false">Compare</button>
     <button id="dark" aria-pressed="false">Dark screen</button>
+    <button id="own">My vehicle: auto</button>
     <button id="mute" aria-pressed="false">Mute</button>
     <button id="stop">Stop</button>
   </div>
@@ -240,7 +241,7 @@ function render(src){
   gl.uniform3fv(U.A,A);gl.uniform2fv(U.L,levels);gl.uniform2f(U.px,1.2/view.width,1.2/view.height);gl.uniform1f(U.k,strength());
   const draw=s=>{gl.uniform1f(U.split,s);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
   if(wantDet||wantLane)draw(0);
-  if(wantDet)dctx.drawImage(view,0,0,det.width,det.height);
+  if(wantDet){dctx.drawImage(view,0,0,det.width,det.height);if(keep<1){dctx.fillStyle='#6b6d6e';dctx.fillRect(0,det.height*keep,det.width,det.height)}}
   if(wantLane)lctx.drawImage(view,0,0,lane.width,lane.height);   // detector always gets the fully cleared picture
   draw(compare?.5:0);
 }
@@ -256,9 +257,36 @@ const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s
 
 function iou(a,b){const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]),X=Math.min(a[0]+a[2],b[0]+b[2]),Y=Math.min(a[1]+a[3],b[1]+b[3]);
   const i=Math.max(0,X-x)*Math.max(0,Y-y);return i/(a[2]*a[3]+b[2]*b[3]-i)}
+/* ---------- your own vehicle ----------
+   A dashboard, bonnet or handlebar at the bottom of the picture can be detected as a vehicle and hide real traffic.
+   A real vehicle is taller than the camera, so its top is above the horizon even when it is very close.
+   Something that touches the bottom edge with its top below the horizon must be our own. A handlebar that reaches
+   higher is recognised because it stays in the same place. That part is then painted over before detection.
+   "My vehicle" sets it by hand. */
+let keep=1,ownBox=null,ownCand=[],probeAt=0;const ownMode=()=>store.get('fa-own','auto');
+const RIDE=new Set(['car','motorcycle','bicycle','bus','truck']);
+function setKeep(){const m=ownMode();keep=m==='auto'?1:+m;ownCand=[];ownBox=null;probeAt=0;$('own').textContent=m==='auto'?'My vehicle: auto':m==='1'?'My vehicle: show':'My vehicle: hide '+Math.round((1-m)*100)+'%'}
+function dropOwn(list,now,moving){             // boxes are shares of the whole picture
+  if(walking())return list;
+  // whatever still shows inside the part already known to be ours
+  list=list.filter(o=>!(RIDE.has(o.class)&&(keep<1&&o.b[1]>keep-.06||ownBox&&iou(ownBox,o.b)>.6)));
+  if(ownMode()!=='auto'||keep<1)return list;
+  const out=[];
+  for(const o of list){const [x,y,w,h]=o.b,mid=x+w/2;
+    if(!RIDE.has(o.class)||y+h<.97||y<.3||Math.abs(mid-.5)>.25&&w<.6){out.push(o);continue}
+    let c=ownCand.find(c=>iou(c.b,o.b)>.8);
+    if(!c){c={b:o.b.slice(),t0:now,n:0};ownCand.push(c)}
+    c.n++;c.t=now;for(let i=0;i<4;i++)c.b[i]+=.2*(o.b[i]-c.b[i]);
+    const low=y>.55,still=c.n>=6&&now-c.t0>(moving?1.5:5);
+    if(!low&&!still){out.push(o);continue}
+    if(c.n>=6){ownBox=c.b.slice();keep=clamp(c.b[1]+.02,.6,1);probeAt=now}
+  }
+  ownCand=ownCand.filter(c=>now-c.t<2);
+  return out}
 function onDetections(list,W,H,now){          // boxes are in 0..1 units
   const f=1/(2*Math.tan(CFG.hfov*Math.PI/360))*Math.max(W,H)/H; // focal length in picture heights
-  boxes=list.filter(o=>OBJ[o.class]&&o.score>=CFG.minScore).map(o=>({c:o.class,b:o.b,cut:o.b[1]+o.b[3]>.985||o.b[1]<.01}));
+  list=dropOwn(list,now,kmh!==null&&kmh>12);
+  boxes=list.filter(o=>OBJ[o.class]&&o.score>=CFG.minScore).map(o=>({c:o.class,b:o.b,cut:o.b[1]+o.b[3]>keep-.015||o.b[1]<.01}));
   const next=[];
   for(const o of boxes){
     let best=null,bi=.25;for(const t of tracks){const v=iou(t.b,o.b);if(v>bi&&!next.includes(t)){bi=v;best=t}}
@@ -290,9 +318,10 @@ function walkAlerts(now){
   if(n)say('near1',2,{o:OBJ[n.c].slice(1),d:Math.max(1,Math.round(n.d)),k:n.c},8);
 }
 async function detect(now){
+  if(ownMode()==='auto'&&keep<1&&now-probeAt>45){keep=1;ownBox=null;probeAt=now}      // look again now and then, in case the mount moved
   if(demo){onDetections(demo.objects(),16,9,now);return}
   if(!model||detBusy) return; detBusy=true;
-  try{const r=await model.detect(det,12,CFG.minScore);if(!running)return;detFails=0;
+  try{const r=await model.detect(det,20,CFG.minScore);if(!running)return;detFails=0;
     onDetections(r.map(o=>({class:o.class,score:o.score,b:[o.bbox[0]/det.width,o.bbox[1]/det.height,o.bbox[2]/det.width,o.bbox[3]/det.height]})),det.width,det.height,now);
     lastDet=performance.now()/1000;
   }catch(e){if(++detFails>5){model=null;modelState='off';boxes=[]}}finally{detBusy=false}
@@ -319,7 +348,8 @@ const leaning=()=>performance.now()/1000-rollT<1&&Math.abs(lean)>7;
 // On a sharp bend lines point well away from the picture centre and distances are unreliable, so stay quiet.
 const straight=vx=>Math.abs(vx/lane.width-.5)<.12;
 function laneStep(now){
-  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*.88|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,g=new Float32Array(W);
+  if(keep<.7)return;                       // too little road left in view
+  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*Math.min(.88,keep)|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,g=new Float32Array(W);
   for(let i=0;i<LV.length;i++)LV[i]*=.85; LR.fill(-1);const marks=[];
   for(let y=0;y<rows;y++){
     for(let x=0;x<W;x++){const j=(y*W+x)*4;g[x]=(px[j]*.4+px[j+1]*.5+px[j+2]*.1)/255}
@@ -368,7 +398,8 @@ function laneStep(now){
    stays different. Brightness is ignored on purpose, so shadows, wet patches and paint do not count as an edge. */
 let roadC=null,edges=null;
 function edgeStep(now){
-  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*.88|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,n=W*rows;
+  if(keep<.7)return;
+  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*Math.min(.88,keep)|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,n=W*rows;
   const G=new Float32Array(n),R=new Float32Array(n);
   for(let y=0;y<rows;y++){let a=0,b=0;const o=y*W,ga=new Float32Array(W),ra=new Float32Array(W);
     for(let x=0;x<W;x++){const j=(o+x)*4,q=px[j]+px[j+1]+px[j+2]+150;ga[x]=(2*px[j+1]-px[j]-px[j+2])/q;ra[x]=(px[j]-px[j+2])/q}
@@ -406,7 +437,7 @@ function edgeStep(now){
 }
 const edgeOn=()=>edges&&(edges.left.x!==null||edges.right.x!==null);
 const laneOn=()=>sides&&(sides.left.x!==null||sides.right.x!==null);
-function drawLanes(W,H,u){const q=W/lane.width,yT=(lane.height*.6|0),yB=(lane.height*.88|0);
+function drawLanes(W,H,u){const q=W/lane.width,yT=(lane.height*.6|0),yB=(lane.height*Math.min(.88,keep)|0);
   for(const k of['left','right']){const E=edges[k];if(E.x===null)continue;octx.setLineDash([18*u,12*u]);octx.lineWidth=(E.x<CFG.edgeAt?12:6)*u;octx.strokeStyle=E.x<CFG.edgeAt?'#ff5a45':'#7fe0a0';
     octx.beginPath();octx.moveTo(E.top*q,yT*q);octx.lineTo((E.top+E.sl*(yB-yT))*q,yB*q);octx.stroke();octx.setLineDash([])}
   for(const k of['left','right']){const S=sides[k];if(S.x===null)continue;const near=S.x<CFG.driftAt;
@@ -474,6 +505,7 @@ const now0=()=>performance.now()/1000;
 function drawOver(){
   const W=over.width,H=over.height,u=Math.max(W,H)/1280;octx.clearRect(0,0,W,H);
   if(sides&&!walking()&&now0()-lastMove<1.5)drawLanes(W,H,u);
+  if(keep<1){octx.fillStyle='rgba(11,13,12,.55)';octx.fillRect(0,keep*H,W,H-keep*H)}
   octx.font=`700 ${30*u}px system-ui`;octx.textBaseline='bottom';
   for(const o of boxes){const [x,y,w,h]=o.b;octx.lineWidth=(o.path?6:2)*u;octx.strokeStyle=o.path?'#ffd02e':'rgba(241,243,239,.7)';octx.strokeRect(x*W,y*H,w*W,h*H);
     if(o.path){const s=OBJ[o.c][$('lang').value==='hi'?2:1]+' ~'+Math.round(o.d)+' m',tw=octx.measureText(s).width+16*u,ty=Math.max(38*u,y*H);
@@ -504,7 +536,7 @@ async function begin(kind,file){
     }
   }catch(e){end();const m={NotAllowedError:'Camera permission was refused. Allow the camera in the browser site settings, then tap Start camera.',NotFoundError:'No camera was found on this device.',NotReadableError:'Another app is using the camera. Close it, then tap Start camera.',NotSupportedError:'This video format will not play here. Try an MP4 file.'};
     showErr(m[e.name]||e.message);return}
-  running=true;boxes=[];tracks=[];lastT=-1;frame=0;fps=0;kmh=null;startAt=lastMove=fpsT=performance.now()/1000;denseSince=blindSince=0;
+  running=true;setKeep();boxes=[];tracks=[];lastT=-1;frame=0;fps=0;kmh=null;startAt=lastMove=fpsT=performance.now()/1000;denseSince=blindSince=0;
   $('setup').hidden=true;$('drive').hidden=false;wake();keepAwake();
   try{await document.documentElement.requestFullscreen?.();await screen.orientation?.lock?.('landscape')}catch{}
   requestAnimationFrame(loop);
@@ -519,6 +551,7 @@ function fatal(m){end();gl=null;showErr(m);beep(3)}
 $('go').onclick=()=>begin('cam');$('demo').onclick=()=>begin('demo');$('stop').onclick=end;
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)begin('file',f)};
 $('cmp').onclick=e=>{compare=!compare;e.currentTarget.setAttribute('aria-pressed',compare)};
+$('own').onclick=()=>{const m=['auto','0.9','0.8','0.7','0.6','1'];store.set('fa-own',m[(m.indexOf(ownMode())+1)%m.length]);setKeep()};
 $('dark').onclick=e=>{const d=$('drive').classList.toggle('dark');e.currentTarget.setAttribute('aria-pressed',d)};
 $('mute').onclick=e=>{muted=!muted;e.currentTarget.setAttribute('aria-pressed',muted);e.currentTarget.textContent=muted?'Muted':'Mute';if(muted)window.speechSynthesis?.cancel()};
 </script>
