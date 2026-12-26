@@ -68,15 +68,19 @@ const CFG={
   minScore:.5};
 const DEPTH_URL='https://huggingface.co/Rishabh12j/depth-anything-v2-metric-indoor-small-ONNX/resolve/9997d351b740748a0e9d6fa9ccd307a2d7553732/onnx/model_quantized.onnx';
 
+// stairs model trained for this app on Open Images photos (CC BY); see STAIRS.md
+const STAIR_URLS=[...(location.protocol.startsWith('http')?[new URL('stairs.onnx?v=1',location.href).href]:[]),'https://sbatra65-blip.github.io/fog-assist/stairs.onnx?v=1'];
+
 /* ---------- words ---------- */
 const HI={person:'व्यक्ति',bicycle:'साइकिल',car:'कार',motorcycle:'बाइक',bus:'बस',truck:'ट्रक',train:'ट्रेन','traffic light':'ट्रैफ़िक लाइट','stop sign':'स्टॉप साइन',bench:'बेंच',dog:'कुत्ता',cat:'बिल्ली',cow:'गाय',horse:'घोड़ा',sheep:'भेड़',elephant:'हाथी',backpack:'बैग',handbag:'बैग',suitcase:'सूटकेस',umbrella:'छाता',chair:'कुर्सी',couch:'सोफ़ा','potted plant':'गमला',bed:'बिस्तर','dining table':'मेज़',tv:'टीवी',laptop:'लैपटॉप',refrigerator:'फ़्रिज',sink:'सिंक',toilet:'टॉयलेट',oven:'ओवन',bottle:'बोतल',cup:'कप',book:'किताब','fire hydrant':'हाइड्रेंट'};
 const T={
  en:{title:'Describe Around Me',start:'Tap to start',go:'Tap to describe',walk:'Walking',paused:'Paused',pause:'Pause',every:'While walking, speak every',steps:n=>n+' steps',cal:'Set distance',resume:'Automatic speaking on.',pausedSay:'Automatic speaking paused. Swipe down, or press Pause, to turn it on again.',
-  very:n=>'Stop. '+n+' very close ahead.',mv:{come:'coming towards you',go:'going away',lr:'moving left to right',rl:'moving right to left'},alert:(n,d)=>'Careful. '+n+' coming, '+d+'.',noMotion:'I cannot sense your steps, because motion access is off. I will speak every 8 seconds instead.',
+  st:{up:'Stairs going up',down:'Stairs going down',any:'Stairs'},stNow:'Careful. Stairs ahead.',stStop:'Stop. Stairs going down, very close.',
+  very:n=>'Stop. '+n+' very close ahead.',mv:{come:'coming towards you',go:'going away',lr:'moving left to right',rl:'moving right to left'},alert:(n,d)=>'Careful. '+n+' coming, '+d+'.',near:(n,m)=>n+' ahead, '+m+'.',noMotion:'I cannot sense your steps, because motion access is off. I will speak every 8 seconds instead.',
   calAsk:'For a sighted helper. Stand exactly 2 metres from a wall that has things on it, such as a door or pictures. Hold the phone upright and press Set distance again.',calOk:'Distance set for this phone.',calBad:'That reading was not steady. Move so the wall fills the picture, and try again.',
   busy:'Looking…',again:'Repeat',beep:'Beeps',stop:'Stop',last:'Last description',lang:'Language',voice:'Speak using',photo:'Test with a photo',
   w1:'Use this with your white cane or guide dog, never instead of them.',
-  w2:'It misses things, and what it says is about 2 seconds old, so walk slowly. It only sees what is in front of the camera, never behind you. It cannot find open drains, potholes, steps, glass or water. If it says nothing about something, that does not mean the way is clear. Do not use it to decide when to cross a road.',
+  w2:'It misses things, and what it says is about 2 seconds old, so walk slowly. It only sees what is in front of the camera, never behind you. It can miss stairs, and it cannot find single steps, open drains, potholes, glass or water. If it says nothing about something, that does not mean the way is clear. Do not use it to decide when to cross a road.',
   dir:['left','ahead','right'],m:n=>n<1?'less than 1 metre':n>6?'more than 6 metres':'about '+n+(n===1?' metre':' metres'),
   unknown:'Something close',none:'I did not find anything close. That does not mean it is clear. Check with your cane.',
   tail:'Check with your cane.',dark:'Too dark to see. I cannot help here.',cover:'The camera may be covered or against something.',tilt:'Hold the phone upright and point it straight ahead.',
@@ -84,11 +88,12 @@ const T={
   beepOn:'Beeps on. Stand still and turn slowly. Low sound is left, middle sound is ahead, high sound is right. Faster means closer. No beep does not mean clear.',beepOff:'Beeps off.',moving:'Beeps stopped because you are moving. Stand still, then turn them on again.',stale:'Beeps stopped. The camera is not updating.',
   stopped:'Stopped.',perm:'Camera permission was refused. Allow the camera in your browser settings, then tap Start camera.',https:'The camera needs a secure web address that starts with https.',cam:'The camera could not start.',wait:'Still loading. Please wait.',frozen:'The camera is not updating. Tap Stop, then Start camera.'},
  hi:{title:'आसपास क्या है',start:'शुरू करने के लिए छुएँ',go:'जानने के लिए छुएँ',walk:'चल रहे हैं',paused:'रुका हुआ',pause:'रोकें',every:'चलते समय बोलें, हर',steps:n=>n+' कदम पर',cal:'दूरी सेट करें',resume:'अपने आप बोलना चालू।',pausedSay:'अपने आप बोलना रुका है। फिर चालू करने के लिए नीचे स्वाइप करें या रोकें बटन दबाएँ।',
-  very:n=>'रुकिए। सामने बहुत पास '+n+'।',mv:{come:'आपकी तरफ़',go:'दूर जाते हुए',lr:'बाएँ से दाएँ',rl:'दाएँ से बाएँ'},alert:(n,d)=>'सावधान। '+n+', '+d+', आपकी तरफ़।',noMotion:'मोशन की अनुमति नहीं है, इसलिए मैं आपके कदम नहीं पहचान सकती। मैं हर 8 सेकंड में बोलूँगी।',
+  st:{up:'ऊपर जाती सीढ़ियाँ',down:'नीचे जाती सीढ़ियाँ',any:'सीढ़ियाँ'},stNow:'सावधान। सामने सीढ़ियाँ।',stStop:'रुकिए। नीचे जाती सीढ़ियाँ, बहुत पास।',
+  very:n=>'रुकिए। सामने बहुत पास '+n+'।',mv:{come:'आपकी तरफ़',go:'दूर जाते हुए',lr:'बाएँ से दाएँ',rl:'दाएँ से बाएँ'},alert:(n,d)=>'सावधान। '+n+', '+d+', आपकी तरफ़।',near:(n,m)=>'सामने '+n+', '+m+'।',noMotion:'मोशन की अनुमति नहीं है, इसलिए मैं आपके कदम नहीं पहचान सकती। मैं हर 8 सेकंड में बोलूँगी।',
   calAsk:'यह देख सकने वाले सहायक के लिए है। ऐसी दीवार से ठीक 2 मीटर दूर खड़े हों जिस पर कुछ लगा हो, जैसे दरवाज़ा या तस्वीर। फ़ोन सीधा पकड़ें और दूरी सेट करें फिर दबाएँ।',calOk:'इस फ़ोन के लिए दूरी सेट हो गई।',calBad:'रीडिंग स्थिर नहीं थी। दीवार पूरी तस्वीर में आए, ऐसे खड़े होकर फिर कोशिश करें।',
   busy:'देख रही हूँ…',again:'दोहराएँ',beep:'बीप',stop:'बंद करें',last:'पिछला विवरण',lang:'भाषा',voice:'आवाज़',photo:'फ़ोटो से जाँचें',
   w1:'इसे सफ़ेद छड़ी या गाइड डॉग के साथ इस्तेमाल करें, उनकी जगह कभी नहीं।',
-  w2:'इससे चीज़ें छूट जाती हैं, और इसकी बात करीब 2 सेकंड पुरानी होती है, इसलिए धीरे चलें। यह सिर्फ़ कैमरे के सामने देखती है, पीछे कभी नहीं। यह खुली नाली, गड्ढे, सीढ़ियाँ, काँच या पानी नहीं पहचान सकती। अगर यह किसी चीज़ के बारे में न बताए, तो इसका मतलब यह नहीं कि रास्ता साफ़ है। सड़क पार करने का फ़ैसला इससे न करें।',
+  w2:'इससे चीज़ें छूट जाती हैं, और इसकी बात करीब 2 सेकंड पुरानी होती है, इसलिए धीरे चलें। यह सिर्फ़ कैमरे के सामने देखती है, पीछे कभी नहीं। इससे सीढ़ियाँ छूट सकती हैं, और यह एक अकेली सीढ़ी, खुली नाली, गड्ढे, काँच या पानी नहीं पहचान सकती। अगर यह किसी चीज़ के बारे में न बताए, तो इसका मतलब यह नहीं कि रास्ता साफ़ है। सड़क पार करने का फ़ैसला इससे न करें।',
   dir:['बाईं ओर','सामने','दाईं ओर'],m:n=>n<1?'1 मीटर से कम':n>6?'6 मीटर से ज़्यादा':'करीब '+n+' मीटर',
   unknown:'पास में कुछ है',none:'मुझे पास में कुछ नहीं मिला। इसका मतलब यह नहीं कि रास्ता साफ़ है। छड़ी से जाँचें।',
   tail:'छड़ी से जाँचें।',dark:'बहुत अँधेरा है। मैं यहाँ मदद नहीं कर सकती।',cover:'शायद कैमरा ढका हुआ है या किसी चीज़ से सटा है।',tilt:'फ़ोन सीधा पकड़ें और सामने की ओर रखें।',
@@ -111,7 +116,7 @@ function speak(t,keep=true){
   const vs=s.getVoices(),v=vs.find(v=>v.lang.replace('_','-')===u.lang)||vs.find(v=>v.lang.startsWith(hi?'hi':'en'));if(v)u.voice=v;s.speak(u)}
 
 /* ---------- models ---------- */
-let objModel=null,objState='loading',depthState='loading',pct=0,worker=null,jobs=new Map(),jobId=0;
+let objModel=null,objState='loading',depthState='loading',stairState='loading',pct=0,worker=null,jobs=new Map(),jobId=0;
 const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(Error('blocked'));document.head.append(s)});
 const objReady=(async()=>{try{
   await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js');
@@ -121,21 +126,23 @@ const objReady=(async()=>{try{
 const WORKER=`
 import * as ort from 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.wasm.min.mjs';
 ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';ort.env.wasm.numThreads=1;
-let s;
-async function fetchModel(url){
+let s,st;
+async function fetchModel(url,quiet){
   let c;try{c=await caches.open('describe-depth-1');const hit=await c.match(url);if(hit)return await hit.arrayBuffer()}catch{}
   const r=await fetch(url);if(!r.ok)throw Error('model '+r.status);const n=+r.headers.get('content-length')||27284935,rd=r.body.getReader(),parts=[];let got=0,last=-1;
-  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=Math.min(99,got/n*100|0);if(p>last+4){last=p;postMessage({pct:p})}}
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;const p=Math.min(99,got/n*100|0);if(!quiet&&p>last+4){last=p;postMessage({pct:p})}}
   const b=await new Blob(parts).arrayBuffer();try{await c.put(url,new Response(b))}catch{}return b}
 onmessage=async e=>{const m=e.data;try{
+  if(m.stairs){let e;for(const u of m.stairs)try{st=await ort.InferenceSession.create(await fetchModel(u,true),{executionProviders:['wasm']});postMessage({stairsReady:1});return}catch(x){e=x}postMessage({stairsReady:0,error:String(e)});return}
+  if(m.sx){const r=await st.run({x:new ort.Tensor('float32',m.sx,[1,3,224,224])});postMessage({id:m.id,p:r.p.data});return}
   if(m.url){s=await ort.InferenceSession.create(await fetchModel(m.url),{executionProviders:['wasm']});postMessage({ready:1});return}
   const r=await s.run({pixel_values:new ort.Tensor('float32',m.x,[1,3,m.h,m.w])}),d=r.predicted_depth;postMessage({id:m.id,d:d.data,h:d.dims[1],w:d.dims[2]})
 }catch(x){postMessage({id:m.id,error:String(x&&x.message||x),load:!!m.url})}}`;
 try{worker=new Worker(URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'})),{type:'module'});
   worker.onerror=()=>{if(depthState==='loading'){depthState='off';showState()}};
-  worker.onmessage=e=>{const m=e.data;if(m.pct!==undefined){pct=m.pct;showState();return}if(m.ready){depthState='ready';showState();return}if(m.load){depthState='off';console.warn(m.error);showState();return}
+  worker.onmessage=e=>{const m=e.data;if(m.pct!==undefined){pct=m.pct;showState();return}if(m.ready){depthState='ready';showState();return}if(m.stairsReady!==undefined){stairState=m.stairsReady?'ready':'off';if(m.error)console.warn(m.error);return}if(m.load){depthState='off';console.warn(m.error);showState();return}
     const j=jobs.get(m.id);if(j){jobs.delete(m.id);m.error?j.no(Error(m.error)):j.ok(m)}};
-  worker.postMessage({url:DEPTH_URL})}catch{depthState='off'}
+  worker.postMessage({stairs:STAIR_URLS});worker.postMessage({url:DEPTH_URL})}catch{depthState='off'}
 const usable=()=>objState!=='loading'&&depthState!=='loading';
 function showState(){const t=!usable()?L.loading(depthState==='loading'?pct:95):objState==='off'&&depthState==='off'?L.both:depthState==='off'?L.noDepth:objState==='off'?L.noObj:L.ready;$('state').textContent=t}
 
@@ -163,7 +170,9 @@ const dc=document.createElement('canvas'),dx=dc.getContext('2d',{willReadFrequen
 let base=+store.get('fa-depth','')||CFG.scale,scene=1;const scaleNow=()=>base*scene;
 const TALL={person:1.62,car:1.5,bus:3,truck:2.8,motorcycle:1.3,bicycle:1.1};
 // distance from real height, only for things seen whole
-function bySize(n,b,W,H){const h=TALL[n];if(!h||b[1]<.02||b[1]+b[3]>.98||b[0]<.01||b[0]+b[2]>.99)return null;
+function bySize(n,b,W,H){const h=TALL[n];
+  // a person so close that head or feet are out of the picture: use shoulder width instead of height
+  if(n==='person'&&(b[1]<.02||b[1]+b[3]>.98)){if(b[2]>.92)return .6;return .5*Math.max(W,H)/(2*Math.tan(CFG.hfov*Math.PI/360))/(b[2]*W)}if(!h||b[1]<.02||b[1]+b[3]>.98||b[0]<.01||b[0]+b[2]>.99)return null;
   if(n==='person'&&b[3]*H/(b[2]*W)<1.9)return null;                    // sitting, bending or partly hidden
   if(b[3]*H<24)return null;return h*Math.max(W,H)/(2*Math.tan(CFG.hfov*Math.PI/360))/(b[3]*H)}
 async function depthOf(src,W,H,useTilt){
@@ -180,7 +189,32 @@ async function depthOf(src,W,H,useTilt){
     if(z.length<w*h/12*.06)return null;z.sort((a,b)=>a-b);return z[z.length*.05|0]});
   const at=b=>{const z=[];for(let j=(b[1]+b[3]*.2)*h|0;j<(b[1]+b[3]*.8)*h;j++)for(let i=(b[0]+b[2]*.25)*w|0;i<(b[0]+b[2]*.75)*w;i++)if(i>=0&&i<w&&j>=0&&j<h)z.push(D[j*w+i]*s);if(!z.length)return null;z.sort((a,b)=>a-b);return z[z.length*.3|0]};
   const m=[];for(let j=h*.4|0;j<h*.6;j++)for(let i=w*.35|0;i<w*.65;i++)m.push(D[j*w+i]*base);m.sort((a,b)=>a-b);
-  return{near,at,s,centre:m[m.length>>1],tilt:!!u}}
+  // slope of a surface from the points in some 7x7 grid cells, along the direction of travel. Angles do not depend on the distance scale
+  const slope=cells=>{if(!u)return null;const F=[-u[0]*u[2],-u[1]*u[2],1-u[2]*u[2]],nf=Math.hypot(...F)||1;let n=0,a=0,b=0,q=[];
+    for(const c of cells){const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=3)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=3){const Z=D[(j|0)*w+(i|0)],X=(i-w/2)/f*Z,Y=(j-h/2)/f*Z;q.push([(X*F[0]+Y*F[1]+Z*F[2])/nf,X*u[0]+Y*u[1]+Z*u[2]])}}
+    if(q.length<60)return null;const md=q.reduce((e,p)=>e+p[0],0)/q.length,mh=q.reduce((e,p)=>e+p[1],0)/q.length;for(const [x,y] of q){a+=(x-md)*(y-mh);b+=(x-md)**2}return Math.atan2(a/b,1)*180/Math.PI};
+  const cellD=c=>{const z=[];const cx=c%7,cy=c/7|0;for(let j=cy*h/7|0;j<(cy+1)*h/7;j+=2)for(let i=cx*w/7|0;i<(cx+1)*w/7;i+=2)z.push(D[(j|0)*w+(i|0)]*s);z.sort((a,b)=>a-b);return z[z.length*.3|0]};
+  return{near,at,s,slope,cellD,centre:m[m.length>>1],tilt:!!u}}
+
+/* ---------- stairs ---------- */
+const STAIR_ON=.5,STAIR_FLOOR=.58;
+const zc=document.createElement('canvas');zc.width=zc.height=224;const zx=zc.getContext('2d',{willReadFrequently:true});
+// Shrink by halves: one big jump turns speckled floors such as terrazzo into noise that hides the step edges.
+const hc=[document.createElement('canvas'),document.createElement('canvas')];
+function shrink(src,x,y,w,h){let a=src,k=0;while(w>448||h>448){const t=hc[k],nw=Math.max(224,Math.ceil(w/2)),nh=Math.max(224,Math.ceil(h/2));t.width=nw;t.height=nh;const c=t.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(a,x,y,w,h,0,0,nw,nh);a=t;x=y=0;w=nw;h=nh;k=1-k}
+  zx.imageSmoothingQuality='high';zx.drawImage(a,x,y,w,h,0,0,224,224)}
+async function stairGrid(src,W,H,c){shrink(src,c[0]*W,c[1]*H,(c[2]-c[0])*W,(c[3]-c[1])*H);const px=zx.getImageData(0,0,224,224).data,n=224*224,x=new Float32Array(3*n),M=[.485,.456,.406],S=[.229,.224,.225];
+  for(let i=0;i<n;i++)for(let c=0;c<3;c++)x[c*n+i]=(px[i*4+c]/255-M[c])/S[c];
+  const id=++jobId,r=await new Promise((ok,no)=>{jobs.set(id,{ok,no});worker.postMessage({id,sx:x},[x.buffer]);setTimeout(()=>{if(jobs.delete(id))no(Error('timeout'))},15000)});
+  const p=Array.from(r.p);return{p,score:[...p].sort((a,b)=>b-a).slice(0,3).reduce((a,b)=>a+b)/3}}
+const FLOOR=[.15,.45,.85,.75];      // stairs going down look flat and thin from the landing, so also look at the floor ahead, enlarged
+async function stairsIn(src,W,H){if(stairState!=='ready')return null;
+  const a=await stairGrid(src,W,H,[0,0,1,1]);let cells=[],score=a.score;
+  if(a.score>STAIR_ON)cells=a.p.map((v,i)=>v>.4?i:-1).filter(i=>i>=0);
+  else{const b=await stairGrid(src,W,H,FLOOR);score=b.score;if(b.score>STAIR_FLOOR)cells=[...new Set(b.p.map((v,i)=>v>.4?i:-1).filter(i=>i>=0).map(i=>{
+    const x=FLOOR[0]+(FLOOR[2]-FLOOR[0])*(i%7+.5)/7,y=FLOOR[1]+(FLOOR[3]-FLOOR[1])*((i/7|0)+.5)/7;return(y*7|0)*7+(x*7|0)}))]}
+  if(!cells.length)return{score,cells};
+  return{score,cells,dir:third(cells.reduce((e,i)=>e+(i%7+.5)/7,0)/cells.length)}}
 
 /* ---------- picture quality ---------- */
 const qc=document.createElement('canvas');qc.width=64;qc.height=64;const qx=qc.getContext('2d',{willReadFrequently:true});
@@ -218,17 +252,29 @@ function follow(objs,t,W,H){                                                 // 
 const movingOf=(n,b)=>{let best=null,bi=.3;for(const k of tracks){if(VEH.has(k.n)!==VEH.has(n))continue;const v=overlap(k.b,b);if(v>bi){bi=v;best=k}}return best&&best.run>=1?best.mv:null};
 const tc=document.createElement('canvas'),tx=tc.getContext('2d');
 async function followLoop(){if(followLoop.on)return;followLoop.on=true;tracks=[];
-  try{while(running){await new Promise(r=>setTimeout(r,120));if(!objModel||document.hidden||!fresh())continue;
+  try{while(running){await new Promise(r=>setTimeout(r,50));if(!objModel||document.hidden||!fresh())continue;
     const W=vid.videoWidth,H=vid.videoHeight,k=480/Math.max(W,H);tc.width=W*k;tc.height=H*k;tx.drawImage(vid,0,0,tc.width,tc.height);const t=now();
-    let o;try{o=await objModel.detect(tc,12,.45)}catch{continue}if(!running)break;
+    let o;try{o=await objModel.detect(tc,12,.4)}catch{continue}if(!running)break;
     follow(o.filter(o=>MOVERS.has(o.class)).map(o=>({n:o.class,b:[o.bbox[0]/tc.width,o.bbox[1]/tc.height,o.bbox[2]/tc.width,o.bbox[3]/tc.height]})),t,tc.width,tc.height);
-    if(!paused&&!busy&&!beeping)announce()}}finally{followLoop.on=false}}
+    if(!paused&&!busy&&!beeping)announce();watchStairs()}}finally{followLoop.on=false}}
+let stairAt=0,stairHits=0,stairSaid=-99,stairBusy=false;
+const stairTone=()=>[660,520,410].forEach((f,i)=>tone(f,0,.12,.4,i*.14));
+async function watchStairs(){const t=now();if(stairBusy||stairState!=='ready'||t-stairAt<.5)return;stairAt=t;stairBusy=true;
+  try{const r=await stairsIn(vid,vid.videoWidth,vid.videoHeight);stairHits=r&&r.cells.length?stairHits+1:Math.max(0,stairHits-1);
+    if(stairHits>=2&&r.cells.length&&running&&!paused&&!busy&&!beeping&&now()-stairSaid>(walking()?6:25)){stairSaid=now();stairTone();speak(L.stNow);lastFull=0}   // the up or down detail follows in the next description
+  }catch(e){console.warn(e)}finally{stairBusy=false}}
 const nameOf=n=>$('lang').value==='hi'?HI[n]||n:n[0].toUpperCase()+n.slice(1);
 let alertAt=-9,moveAt=-9;
 function announce(){const t=now(),live=tracks.filter(k=>k.run>=3&&k.d);
   // a vehicle coming at you interrupts everything else
   const a=live.filter(k=>VEH.has(k.n)&&k.mv==='come'&&k.d<40&&k.ttc<7).sort((a,b)=>a.ttc-b.ttc)[0];
   if(a&&t-alertAt>4&&!(a.told&&t-a.told<8)){alertAt=t;a.told=t;for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.alert(nameOf(a.n),L.dir[third(a.b[0]+a.b[2]/2)]));said=steps;return}
+  // anyone or anything that moves, close and in the way: say it at once, even over other speech, whether or not it is moving
+  const inWay=k=>{const x=k.b[0]+k.b[2]/2;return Math.abs(x-.5)<.17+k.b[2]*.3};
+  const c=tracks.filter(k=>k.hist.length>=2&&t-k.t<.5&&k.d&&k.d<(walking()||k.mv==='come'?4:2.5)&&inWay(k)).sort((a,b)=>a.d-b.d)[0];
+  if(c&&t-alertAt>1.5){const lv=c.d<1.2?2:1;
+    if(lv>(c.nearLv||0)||t-(c.nearAt??-99)>8&&walking()){c.nearLv=lv;c.nearAt=alertAt=t;said=steps;c.toldMv=c.mv;
+      for(let i=0;i<lv+1;i++)tone(980,0,.08,.4,i*.12);speak(lv===2?L.very(nameOf(c.n)):L.near(nameOf(c.n),L.m(metres(c.d))));return}}
   if(speaking()||t-moveAt<2.5||t-alertAt<2.5)return;
   // people and vehicles whose movement has not been mentioned yet: coming first, then crossing, then going
   const rank={come:0,lr:1,rl:1,go:2},m=live.filter(k=>k.toldMv!==k.mv&&k.d<(VEH.has(k.n)?25:10)).sort((a,b)=>rank[a.mv]-rank[b.mv]||a.d-b.d)[0];
@@ -236,25 +282,31 @@ function announce(){const t=now(),live=tracks.filter(k=>k.run>=3&&k.d);
 
 /* ---------- describe ---------- */
 const metres=d=>d<1?.5:Math.round(d), third=x=>x<.36?0:x>.64?2:1;
+const f0=document.createElement('canvas');
 async function look(src,W,H,live){
   if(!live)scene=1;
   const q=quality(src);if(q)return{text:L[q]};
   if(live&&badTilt())return{text:L.tilt};
-  const c=$('seen'),cx=c.getContext('2d'),k=640/Math.max(W,H);c.width=W*k;c.height=H*k;cx.drawImage(src,0,0,c.width,c.height);   // freeze one frame for both models
+  const c=$('seen'),cx=c.getContext('2d'),k=640/Math.max(W,H);c.width=W*k;c.height=H*k;cx.drawImage(src,0,0,c.width,c.height);f0.width=W;f0.height=H;f0.getContext('2d').drawImage(src,0,0,W,H);   // freeze one frame for both models
   let objs=[],dep=null;
-  const [o,d]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore):[],depthState==='ready'?depthOf(c,c.width,c.height,live):null]);
+  const [o,d,z]=await Promise.allSettled([objModel?objModel.detect(c,20,CFG.minScore):[],depthState==='ready'?depthOf(c,c.width,c.height,live):null,stairsIn(live?f0:src,live?f0.width:W,live?f0.height:H)]);
   if(o.status==='fulfilled')objs=o.value.filter(o=>HI[o.class]).map(o=>({n:o.class,b:[o.bbox[0]/c.width,o.bbox[1]/c.height,o.bbox[2]/c.width,o.bbox[3]/c.height]}));
   if(d.status==='fulfilled')dep=d.value;else console.warn(d.reason);
   if(o.status!=='fulfilled'&&!dep)return{text:L.both};
   if(dep){const q=objs.map(o=>{const a=bySize(o.n,o.b,c.width,c.height),z=dep.at(o.b);return a&&z&&a<12?a/z:null}).filter(v=>v).sort((a,b)=>a-b);
     const f=q.length?clamp(q[q.length>>1],.5,2):1,old=scene;scene=live?clamp(scene*Math.pow(clamp(scene*f,.5,2)/scene,q.length?.6:0)*(q.length?1:Math.pow(1/scene,.1)),.5,2):clamp(f,.5,2);
-    const k=scene/old,at=dep.at;dep.near=dep.near.map(z=>z===null?null:z*k);dep.at=b=>{const z=at(b);return z===null?null:z*k}}
+    const k=scene/old,at=dep.at;dep.k=k;dep.near=dep.near.map(z=>z===null?null:z*k);dep.at=b=>{const z=at(b);return z===null?null:z*k}}
   const hi=$('lang').value==='hi',items=[];
   for(const o of objs)items.push({name:hi?HI[o.n]||o.n:o.n[0].toUpperCase()+o.n.slice(1),n0:o.n,mv:live?movingOf(o.n,o.b):null,dir:third(o.b[0]+o.b[2]/2),d:bySize(o.n,o.b,c.width,c.height)??(dep?dep.at(o.b):null),b:o.b});
   if(dep)dep.near.forEach((z,i)=>{if(z===null||z>CFG.nearM)return;
     const covers=items.some(t=>t.b&&t.d!==null&&t.b[0]<(i+1)/3-.05&&t.b[0]+t.b[2]>i/3+.05&&t.d<z*1.35+.5);   // already named
     if(!covers)items.push({name:L.unknown,dir:i,d:z})});
-  items.sort((a,b)=>(a.d??99)-(b.d??99));
+  const sv=z.status==='fulfilled'&&z.value;
+  if(sv&&sv.cells.length){const a=dep?dep.slope(sv.cells):null,k=a===null?'any':a>8?'up':a<-8?'down':'any',low=Math.max(...sv.cells.map(c=>c/7|0)),fs=sv.cells.filter(c=>(c/7|0)>=low-1);
+    let d0=dep?Math.min(...fs.map(dep.cellD))*(dep.k||1):null;
+    for(let i=items.length;i--;)if(items[i].name===L.unknown&&sv.cells.some(c=>third((c%7+.5)/7)===items[i].dir))items.splice(i,1);   // the "something close" was the stairs
+    items.push({name:L.st[k],dir:sv.dir,d:d0,stairs:k,slope:a})}
+  items.sort((a,b)=>(b.stairs?1:0)-(a.stairs?1:0)||(a.d??99)-(b.d??99));
   // group the same thing in the same direction at the same distance
   const say=[];for(const t of items){const m=t.d===null?null:metres(t.d),s=say.find(s=>s.name===t.name&&s.dir===t.dir&&s.m===m&&s.mv===t.mv);if(s)s.n++;else say.push({...t,m,n:1})}
   cx.lineWidth=4;cx.strokeStyle='#ffd02e';for(const t of items)if(t.b)cx.strokeRect(t.b[0]*c.width,t.b[1]*c.height,t.b[2]*c.width,t.b[3]*c.height);c.hidden=false;
@@ -294,7 +346,7 @@ $('every').value=store.get('fa-steps','6');$('every').onchange=()=>store.set('fa
 
 /* ---------- automatic speaking: every few steps, on stopping, on turning, and at once for something very close ---------- */
 const STEP=.65;                       // metres per step
-let said=0,lastFull=0,urgentAt=0,looking=null;
+let stairDet=-99,said=0,lastFull=0,urgentAt=0,looking=null;
 const idle=async()=>{while(looking)await looking.catch(()=>{})};
 const speaking=()=>$('voice').value==='app'?!!window.speechSynthesis?.speaking:now()-srAt<3;
 async function autoLoop(){
@@ -311,7 +363,10 @@ async function autoLoop(){
     if(!r.items){if(now()-warned>8){warned=now();speak(r.text,false)}continue}
     const gone=(steps-at)*STEP,ahead=r.items.filter(i=>i.dir===1&&i.d!==null).map(i=>({...i,d:i.d-gone})).sort((a,b)=>a.d-b.d)[0];   // the picture is old by the steps taken since
     if(walking()){
-      if(ahead&&ahead.d<1.2&&now()-urgentAt>3){urgentAt=now();for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.very(ahead.name));said=steps;continue}
+      const sd=r.items.find(i=>i.stairs);
+      if(sd&&!speaking()&&sd.d!==null&&sd.d-gone<4&&now()-stairDet>4){stairDet=now();stairSaid=now();said=steps;const m=sd.d-gone;stairTone();
+        speak(sd.stairs==='down'&&m<1.6?L.stStop:sd.name+', '+L.dir[sd.dir]+', '+L.m(metres(m))+'.');continue}
+      if(ahead&&!ahead.stairs&&ahead.d<1.2&&now()-urgentAt>3){urgentAt=now();for(let i=0;i<3;i++)tone(980,0,.09,.4,i*.13);speak(L.very(ahead.name));said=steps;continue}
       if(steps-said<+$('every').value||speaking())continue;said=steps;
       const side=r.items.filter(i=>i.dir!==1&&i.d!==null&&i.d<1.5)[0],out=[];
       if(ahead&&ahead.d<8)out.push(ahead);if(side)out.push(side);

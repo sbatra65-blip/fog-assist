@@ -293,6 +293,7 @@ function onDetections(list,W,H,now){          // boxes are in 0..1 units
     const t=best||{hits:0,h:o.b[3],hist:[]};
     t.b=o.b;t.c=o.c;t.hits++;t.seen=now;t.h+=.5*(o.b[3]-t.h);t.hist.push([now,t.h]);while(now-t.hist[0][0]>1.2)t.hist.shift();
     o.d=t.d=f*OBJ[o.c][0]/t.h;
+    if(o.c==='person'&&o.cut)o.d=t.d=Math.min(t.d,f*.5/(o.b[2]*W/H));    // head or feet out of the picture: use shoulder width
     const [t0,h0]=t.hist[0],dt=now-t0;t.ttc=dt>.5&&t.h>h0*1.06&&!o.cut?dt/Math.log(t.h/h0):99;
     const y=o.b[1]+o.b[3],x=o.b[0]+o.b[2]/2,half=.06+CFG.path*clamp((y-.45)/.55,0,1);
     o.path=t.path=y>.45&&Math.abs(x-.5)<half+o.b[2]*.25;
@@ -311,8 +312,8 @@ function onDetections(list,W,H,now){          // boxes are in 0..1 units
 // A parked car also grows as you walk up to it, so closing speed separates the two.
 const VEH=new Set(['car','bus','truck','motorcycle','bicycle','train']);
 function walkAlerts(now){
-  const live=tracks.filter(t=>t.seen===now&&t.hits>=4);
-  const c=live.filter(t=>VEH.has(t.c)&&t.d<45&&t.ttc<6&&t.d/t.ttc>3.5).sort((a,b)=>a.ttc-b.ttc)[0];
+  const live=tracks.filter(t=>t.seen===now&&t.hits>=2);
+  const c=live.filter(t=>t.hits>=4&&VEH.has(t.c)&&t.d<45&&t.ttc<6&&t.d/t.ttc>3.5).sort((a,b)=>a.ttc-b.ttc)[0];
   if(c){say('coming',3,{o:OBJ[c.c].slice(1)},4);return}
   const n=live.filter(t=>t.path&&t.d<4).sort((a,b)=>a.d-b.d)[0];
   if(n)say('near1',2,{o:OBJ[n.c].slice(1),d:Math.max(1,Math.round(n.d)),k:n.c},8);
