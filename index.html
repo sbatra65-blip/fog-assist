@@ -28,6 +28,7 @@ select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--
 /* iOS Safari stops decoding a display:none video, so keep it rendered but invisible */
 #vid{position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1}
 #drive canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#drive.dark canvas{visibility:hidden}
 #top{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;gap:12px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left));pointer-events:none}
 .chip{background:rgba(11,13,12,.82);border-radius:8px;padding:8px 12px;font-weight:600}
 .chip small{display:block;font-weight:400;color:var(--dim)}
@@ -46,14 +47,17 @@ select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--
 <body>
 <main id="setup">
   <h1>Fog Assist</h1>
-  <p>Clears haze from your phone camera and calls out vehicles, people and animals ahead.</p>
-  <p class="warn"><strong>This is an aid, not eyes.</strong> It cannot see through dense fog, and it will miss things. Silence does not mean the road is clear. Mount the phone, listen, and keep looking at the road. If you cannot see, pull well off the road and stop.</p>
+  <p>For motorcycle riders and drivers. Clears haze from your phone camera and calls out vehicles, people and animals ahead. It also warns if you drift towards a painted line or the edge of the road.</p>
+  <p class="warn"><strong>This is an aid, not eyes.</strong> It cannot see through dense fog, and it will miss things. Drift warnings need visible paint, or plants or soil that look different from the road. Silence does not mean the road is clear. Mount the phone sideways, tap <b>Dark screen</b>, listen, and keep looking at the road. If you cannot see, get well off the road and stop.</p>
   <p id="preview" style="color:#ff5a45">This is only a file preview, so the buttons will not work. Put the page on an https:// address and open that link in Safari.</p>
   <button class="primary" id="go">Start camera</button>
   <div class="row">
     <label class="file">Test with a video<input type="file" id="file" accept="video/*"></label>
     <button id="demo">Run demo</button>
   </div>
+  <label class="field" for="veh">I am riding or driving
+    <select id="veh"><option value="bike">Motorcycle</option><option value="car">Car</option></select>
+  </label>
   <label class="field" for="lang">Voice language
     <select id="lang"><option value="en">English</option><option value="hi">हिन्दी</option></select>
   </label>
@@ -68,6 +72,7 @@ select{-webkit-appearance:none;appearance:none;min-height:48px;background:var(--
   <div id="bar">
     <label>Filter <input type="range" id="str" min="0" max="100" value="85" aria-label="Filter strength"></label>
     <button id="cmp" aria-pressed="false">Compare</button>
+    <button id="dark" aria-pressed="false">Dark screen</button>
     <button id="mute" aria-pressed="false">Mute</button>
     <button id="stop">Stop</button>
   </div>
@@ -88,7 +93,15 @@ const CFG={
 };
 $('preview').hidden=true;   // scripts are running, so this is a real browser tab
 if(!navigator.mediaDevices?.getUserMedia){const e=$('err');e.textContent='The live camera is blocked here because this page is not on an https:// address. Upload it to a web host and open that link. The demo and video test still work.';e.hidden=false}
+/* per vehicle: phone height above the road (m); warn when a painted line (driftAt) or the unpaved edge (edgeAt)
+   is this close to the vehicle's centre (m); how far it must have closed in first (m);
+   no drift warnings below this speed (km/h); half-width of the path checked for obstacles (share of picture) */
+const VEHICLES={
+  bike:{camHeight:1.05,driftAt:.55,edgeAt:.75,closing:.3,driftMinKmh:15,path:.2},
+  car:{camHeight:1.25,driftAt:1.05,edgeAt:1.25,closing:.25,driftMinKmh:20,path:.3}};
 const store={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const setVeh=()=>{Object.assign(CFG,VEHICLES[$('veh').value]);store.set('fa-veh',$('veh').value)};
+$('veh').value=store.get('fa-veh','bike');setVeh();$('veh').onchange=setVeh;
 $('lang').value=store.get('fa-lang','en');
 $('lang').onchange=()=>store.set('fa-lang',$('lang').value);
 
@@ -101,6 +114,10 @@ const SAY={
  brake:['Brake! {o} ahead','ब्रेक! सामने {o}'],
  near:['{o} ahead, about {d} metres','सामने {o}, करीब {d} मीटर'],
  dense:['Dense fog. Slow down','घना कोहरा। धीरे चलें'],
+ left:['Drifting left','गाड़ी बाईं ओर जा रही है'],
+ right:['Drifting right','गाड़ी दाईं ओर जा रही है'],
+ edgeL:['Road edge close on the left','बाईं ओर सड़क का किनारा पास है'],
+ edgeR:['Road edge close on the right','दाईं ओर सड़क का किनारा पास है'],
  blind:['Camera cannot see the road','कैमरे को सड़क नहीं दिख रही'],
  speed:['Too fast for this fog','इस कोहरे में रफ़्तार ज़्यादा है'],
  frozen:['Camera stopped. Do not rely on alerts','कैमरा रुक गया। अलर्ट पर भरोसा न करें'],
@@ -121,7 +138,7 @@ function say(key,pri,vars={},cool=7){
   const hi=$('lang').value==='hi', text=SAY[key][+hi].replace('{o}',vars.o?.[+hi]??'').replace('{d}',vars.d??'');
   const el=$('alert'); el.textContent=text; el.className=pri>=3?'stop':''; el.hidden=false;
   clearTimeout(alertTimer); alertTimer=setTimeout(()=>el.hidden=true,3200);
-  if(pri>=3) beep(3);
+  if(pri>=3) beep(3); else if(pri>2) beep(1);
   if(muted||!synth) return;
   if(busy) synth.cancel();
   const u=new SpeechSynthesisUtterance(text); u.lang=hi?'hi-IN':'en-IN'; u.rate=1.1;
@@ -212,7 +229,9 @@ function render(src){
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,texH);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16F,haze.w,haze.h,0,gl.RG,gl.FLOAT,haze.ab);
   gl.uniform3fv(U.A,A);gl.uniform2fv(U.L,levels);gl.uniform2f(U.px,1.2/view.width,1.2/view.height);gl.uniform1f(U.k,strength());
   const draw=s=>{gl.uniform1f(U.split,s);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)};
-  if(wantDet){draw(0);dctx.drawImage(view,0,0,det.width,det.height)}   // detector always gets the fully cleared picture
+  if(wantDet||wantLane)draw(0);
+  if(wantDet)dctx.drawImage(view,0,0,det.width,det.height);
+  if(wantLane)lctx.drawImage(view,0,0,lane.width,lane.height);   // detector always gets the fully cleared picture
   draw(compare?.5:0);
 }
 
@@ -228,7 +247,7 @@ const load=src=>new Promise((ok,no)=>{const s=document.createElement('script');s
 function iou(a,b){const x=Math.max(a[0],b[0]),y=Math.max(a[1],b[1]),X=Math.min(a[0]+a[2],b[0]+b[2]),Y=Math.min(a[1]+a[3],b[1]+b[3]);
   const i=Math.max(0,X-x)*Math.max(0,Y-y);return i/(a[2]*a[3]+b[2]*b[3]-i)}
 function onDetections(list,W,H,now){          // boxes are in 0..1 units
-  const f=1/(2*Math.tan(CFG.hfov*Math.PI/360))*W/H; // focal length in picture heights
+  const f=1/(2*Math.tan(CFG.hfov*Math.PI/360))*Math.max(W,H)/H; // focal length in picture heights
   boxes=list.filter(o=>OBJ[o.class]&&o.score>=CFG.minScore).map(o=>({c:o.class,b:o.b,cut:o.b[1]+o.b[3]>.985||o.b[1]<.01}));
   const next=[];
   for(const o of boxes){
@@ -237,7 +256,7 @@ function onDetections(list,W,H,now){          // boxes are in 0..1 units
     t.b=o.b;t.c=o.c;t.hits++;t.seen=now;t.h+=.5*(o.b[3]-t.h);t.hist.push([now,t.h]);while(now-t.hist[0][0]>1.2)t.hist.shift();
     o.d=t.d=f*OBJ[o.c][0]/t.h;
     const [t0,h0]=t.hist[0],dt=now-t0;t.ttc=dt>.5&&t.h>h0*1.06&&!o.cut?dt/Math.log(t.h/h0):99;
-    const y=o.b[1]+o.b[3],x=o.b[0]+o.b[2]/2,half=.06+.3*clamp((y-.45)/.55,0,1);
+    const y=o.b[1]+o.b[3],x=o.b[0]+o.b[2]/2,half=.06+CFG.path*clamp((y-.45)/.55,0,1);
     o.path=t.path=y>.45&&Math.abs(x-.5)<half+o.b[2]*.25;
     next.push(t);
   }
@@ -258,30 +277,147 @@ async function detect(now){
   }catch(e){if(++detFails>5){model=null;modelState='off';boxes=[]}}finally{detBusy=false}
 }
 
+/* ---------- lane and road-edge lines ----------
+   A painted line on flat ground at sideways distance X from the camera has image slope dx/dy = X / camera height,
+   whatever the car's heading. So the slope of a line gives its distance from the car directly.
+   Bright thin marks in the cleared picture vote for lines; votes fade over about a second so dashed lines hold. */
+const lane=document.createElement('canvas'),lctx=lane.getContext('2d',{willReadFrequently:true});
+const NS=61,SMAX=2.6,BIN=3;let wantLane=false,laneT=0,LV,LR,NB,sides;
+function initLane(w,h){const q=320/w;lane.width=320;lane.height=Math.round(h*q);NB=Math.ceil(960/BIN);LV=new Float32Array(NS*NB);LR=new Int16Array(NS*NB);
+  roadC=null;edges={left:{x:null,seen:0,hist:[],run:0,odd:0},right:{x:null,seen:0,hist:[],run:0,odd:0}};
+  sides={left:{x:null,seen:0,hist:[]},right:{x:null,seen:0,hist:[]}}}
+// A leaning motorcycle tilts the whole picture, so road-edge distances are wrong until it is upright again.
+let roll0=null,rollT=0,lean=0;
+addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity,a=e.acceleration;if(!g||g.x===null)return;
+  const x=g.x-(a?.x||0),y=g.y-(a?.y||0);if(Math.hypot(x,y)<4)return;      // phone lying flat: tilt unknown
+  const r=Math.atan2(x,y)*180/Math.PI,now=performance.now()/1000,dt=clamp(now-rollT,0,.2);rollT=now;
+  const diff=q=>((q+540)%360)-180;
+  if(roll0===null||Math.abs(diff(r-roll0))>50){roll0=r;lean=0;return}      // first reading, or phone was re-mounted
+  const d=diff(r-roll0);roll0+=d*dt/15;lean+=(d-lean)*Math.min(1,dt/.25)});
+const leaning=()=>performance.now()/1000-rollT<1&&Math.abs(lean)>7;
+// On a sharp bend lines point well away from the picture centre and distances are unreliable, so stay quiet.
+const straight=vx=>Math.abs(vx/lane.width-.5)<.12;
+function laneStep(now){
+  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*.88|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,g=new Float32Array(W);
+  for(let i=0;i<LV.length;i++)LV[i]*=.85; LR.fill(-1);const marks=[];
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<W;x++){const j=(y*W+x)*4;g[x]=(px[j]*.4+px[j+1]*.5+px[j+2]*.1)/255}
+    const Y=y+yT,k=Math.max(2,Math.round((Y-hy)*.2)),fy=Y/H;let run=-1;
+    for(let x=k;x<W-k;x++){
+      const on=x<W-k-1&&g[x]-Math.max(g[x-k],g[x+k])>.09; // brighter than the road on both sides
+      if(on&&run<0)run=x;
+      if(!on&&run>=0){const X=(run+x-1)/2,fx=X/W;run=-1;
+        if(boxes.some(o=>fx>o.b[0]&&fx<o.b[0]+o.b[2]&&fy>o.b[1]&&fy<o.b[1]+o.b[3]))continue; // ignore marks on vehicles
+        marks.push([y,X]);
+        for(let si=0;si<NS;si++){const sl=(si/(NS-1)*2-1)*SMAX,vx=X-sl*(Y-hy);
+          if(vx<W*.3||vx>W*.7)continue;                    // real lane lines meet near the middle of the picture
+          const b=si*NB+((X-sl*y+320)/BIN|0);if(LR[b]!==y){LR[b]=y;LV[b]++}}}
+    }}
+  for(const [name,sgn] of [['left',-1],['right',1]]){
+    const S=sides[name];let best=0,bi=-1;
+    // already following a line: refit it to this frame's marks near where it was, which keeps up with a moving car
+    if(S.x!==null){const m=marks.filter(([y,X])=>Math.abs(X-(S.top+S.sl*y))<5+y*.12+8*Math.min(1,now-(S.lock??now)));
+      const ys=m.map(q=>q[0]),span=Math.max(...ys)-Math.min(...ys);
+      if(m.length>=5&&span>=4){let my=0,mx=0,a=0,b=0;for(const [y,X] of m){my+=y/m.length;mx+=X/m.length}
+        for(const [y,X] of m){a+=(y-my)*(X-mx);b+=(y-my)**2}
+        // bend check: do marks in the middle of the line bow away from its two ends?
+        if(span>rows*.45){const y0=Math.min(...ys),avg=(f,t)=>{const z=m.filter(q=>q[0]>=y0+span*f&&q[0]<=y0+span*t);return z.length?z.reduce((e,[y,X])=>e+X-(mx+a/b*(y-my)),0)/z.length:0};
+          S.bow=.7*(S.bow||0)+.3*(avg(.35,.65)-(avg(0,.2)+avg(.8,1))/2)}
+        // a short dash fixes the line's position but not its angle, so lean on the shared meeting point
+        const vx=S.top-S.sl*(yT-hy),k=clamp((span-8)/rows,0,1),sl=k*a/b+(1-k)*(mx-vx)/(my+yT-hy);
+        S.sl+=.4*(sl-S.sl);S.top+=.4*(mx-sl*my-S.top);S.seen=now;S.lock=now}}
+    const followed=S.x!==null&&now-(S.lock??-9)<.5;
+    for(let si=0;si<NS;si++){const X=(si/(NS-1)*2-1)*SMAX*CFG.camHeight*sgn;if(X<.3)continue;
+      for(let b=0;b<NB;b++){const c=si*NB+b;if(!LV[c])continue;let v=LV[c]+.6*((LV[c-1]||0)+(LV[c+1]||0)+(LV[c-NB]||0)+(LV[c+NB]||0)); if(S.x!==null)v*=1-.35*Math.min(1,Math.abs(X-S.x)/.6); if(v>best){best=v;bi=si*NB+b}}}
+    if(followed||bi>=0&&best>rows*2){                                // a full solid line settles far above this
+      const si=bi/NB|0,X=followed?S.sl*CFG.camHeight*sgn:(si/(NS-1)*2-1)*SMAX*CFG.camHeight*sgn;
+      if(S.x!==null&&Math.abs(X-S.x)>.8){S.hist=[];S.x=X}  // a different line, not a drift
+      S.x=S.x===null?X:S.x+(followed?1:.4)*(X-S.x);S.seen=now;const lastFar=S.hist.at(-1);if(lastFar&&Math.abs(lastFar[1]-S.x)>1)S.hist=[];if(!followed){S.top=(bi%NB+.5)*BIN-320;S.sl=(si/(NS-1)*2-1)*SMAX}S.hist.push([now,S.x]);
+      while(now-S.hist[0][0]>4)S.hist.shift();
+      const far=Math.max(...S.hist.map(h=>h[1]));
+      // must be close AND have moved closer, so an off-centre phone mount does not trigger it
+      const bend=Math.abs(sides.left.bow||0)>1.3||Math.abs(sides.right.bow||0)>1.3;
+      const near=S.x<CFG.driftAt&&far-S.x>CFG.closing&&!bend&&!leaning()&&straight(S.top-S.sl*(yT-hy));S.run=near?(S.run||0)+1:0;
+      if(S.run>=3&&now-startAt>3&&!(kmh!==null&&kmh<CFG.driftMinKmh))say(name,2.5,{},5);
+    }else if(now-S.seen>1){S.x=null;if(now-S.seen>2.5)S.hist=[]}   // keep history through gaps in a dashed line
+  }
+}
+/* ---------- unmarked road edge: plants, crops, grass or soil beside the road ----------
+   Learns the colour of the road just ahead of the car, then walks outward on each row until the colour
+   stays different. Brightness is ignored on purpose, so shadows, wet patches and paint do not count as an edge. */
+let roadC=null,edges=null;
+function edgeStep(now){
+  const W=lane.width,H=lane.height,yT=H*.6|0,yB=H*.88|0,hy=H*.48,rows=yB-yT,px=lctx.getImageData(0,yT,W,rows).data,n=W*rows;
+  const G=new Float32Array(n),R=new Float32Array(n);
+  for(let y=0;y<rows;y++){let a=0,b=0;const o=y*W,ga=new Float32Array(W),ra=new Float32Array(W);
+    for(let x=0;x<W;x++){const j=(o+x)*4,q=px[j]+px[j+1]+px[j+2]+150;ga[x]=(2*px[j+1]-px[j]-px[j+2])/q;ra[x]=(px[j]-px[j+2])/q}
+    for(let x=0;x<W;x++){a+=ga[x];b+=ra[x];if(x>=7){a-=ga[x-7];b-=ra[x-7]}if(x>=6){G[o+x-3]=a/7;R[o+x-3]=b/7}}}
+  const inBox=(x,y)=>boxes.some(o=>x/W>o.b[0]-.01&&x/W<o.b[0]+o.b[2]+.01&&(y+yT)/H>o.b[1]&&(y+yT)/H<o.b[1]+o.b[3]+.02);
+  // road sample: a strip about 1.2 m wide straight ahead
+  let c=0,g=0,q=0,gg=0,qq=0;
+  for(let y=rows*.35|0;y<rows;y+=2){const w=.6/CFG.camHeight*(y+yT-hy);for(let x=W/2-w|0;x<W/2+w;x+=2){if(inBox(x,y))continue;const i=y*W+x;c++;g+=G[i];q+=R[i];gg+=G[i]*G[i];qq+=R[i]*R[i]}}
+  if(c>40){g/=c;q/=c;const sd=Math.sqrt(Math.max(0,gg/c-g*g+qq/c-q*q));
+    if(!roadC)roadC={g,q,sd};
+    else{const jump=Math.hypot(g-roadC.g,q-roadC.q),k=jump>.06?.01:.08; // learn slowly if the sample suddenly looks like verge
+      roadC.g+=k*(g-roadC.g);roadC.q+=k*(q-roadC.q);roadC.sd+=k*(sd-roadC.sd)}}
+  if(!roadC)return;
+  const T=clamp(3.5*roadC.sd,.045,.12);
+  for(const [name,sgn,key] of [['left',-1,'edgeL'],['right',1,'edgeR']]){
+    const E=edges[name],pts=[];
+    for(let y=0;y<rows;y+=2){const m=y+yT-hy,need=Math.max(4,Math.round(.45/CFG.camHeight*m));let run=0,skip=false;
+      for(let x=W/2|0;x>3&&x<W-4;x+=sgn){
+        if(inBox(x,y)){skip=true;break}
+        const i=y*W+x;run=Math.hypot(G[i]-roadC.g,R[i]-roadC.q)>T?run+1:0;
+        if(run>=need){pts.push([y,x-sgn*(run-1)]);break}}
+    }
+    // straight line through most of the edge points (tries every pair, keeps the best)
+    let best=0,B=null;
+    for(let a=0;a<pts.length;a++)for(let b=a+4;b<pts.length;b++){const sl=(pts[b][1]-pts[a][1])/(pts[b][0]-pts[a][0]),X=sl*sgn*CFG.camHeight;
+      if(X<.2||X>5)continue;const x0=pts[a][1]-sl*pts[a][0],vx=x0-sl*(yT-hy);if(vx<W*.25||vx>W*.75)continue;
+      let k=0;for(const [y,x] of pts)if(Math.abs(x0+sl*y-x)<4)k++;if(k>best){best=k;B=[X,x0,sl]}}
+    if(best>=Math.max(9,rows/2*.4)){const X=B[0];
+      if(E.x!==null&&Math.abs(X-E.x)>1){if(++E.odd<4)continue;E.x=X;E.hist=[]} E.odd=0;
+      E.x=E.x===null?X:E.x+.3*(X-E.x);E.top=B[1];E.sl=B[2];E.seen=now;E.hist.push([now,E.x]);while(now-E.hist[0][0]>4)E.hist.shift();
+      const near=E.x<CFG.edgeAt&&!leaning()&&straight(B[1]-B[2]*(yT-hy))&&Math.max(...E.hist.map(h=>h[1]))-E.x>CFG.closing;E.run=near?E.run+1:0;
+      if(E.run>=3&&now-startAt>3&&!(kmh!==null&&kmh<CFG.driftMinKmh))say(key,2.5,{},5);
+    }else if(now-E.seen>1){E.x=null;E.hist=[];E.run=0}
+  }
+}
+const edgeOn=()=>edges&&(edges.left.x!==null||edges.right.x!==null);
+const laneOn=()=>sides&&(sides.left.x!==null||sides.right.x!==null);
+function drawLanes(W,H,u){const q=W/lane.width,yT=(lane.height*.6|0),yB=(lane.height*.88|0);
+  for(const k of['left','right']){const E=edges[k];if(E.x===null)continue;octx.setLineDash([18*u,12*u]);octx.lineWidth=(E.x<CFG.edgeAt?12:6)*u;octx.strokeStyle=E.x<CFG.edgeAt?'#ff5a45':'#7fe0a0';
+    octx.beginPath();octx.moveTo(E.top*q,yT*q);octx.lineTo((E.top+E.sl*(yB-yT))*q,yB*q);octx.stroke();octx.setLineDash([])}
+  for(const k of['left','right']){const S=sides[k];if(S.x===null)continue;const near=S.x<CFG.driftAt;
+    octx.lineWidth=(near?12:6)*u;octx.strokeStyle=near?'#ff5a45':'rgba(255,208,46,.75)';octx.beginPath();octx.moveTo(S.top*q,yT*q);octx.lineTo((S.top+S.sl*(yB-yT))*q,yB*q);octx.stroke()}}
+
 /* ---------- demo scene: drawn road, simulated detections ---------- */
 let demo=null;
-function makeDemo(){
-  const c=document.createElement('canvas');c.width=960;c.height=540;const x=c.getContext('2d');let t=0,d=60;
-  const H=250,F=753,cam=1.3,Y=z=>H+F*cam/z,fog=z=>1-Math.exp(-z/16);
+function makeDemo(fogLen=16,steer=null,paint=true){
+  const c=document.createElement('canvas');c.width=960;c.height=540;const x=c.getContext('2d');let t=0,d=60,o=0;
+  const H=250,F=753,cam=1.3,Y=z=>H+F*cam/z,fog=z=>1-Math.exp(-z/fogLen);
   const mix=(r,g,b,z)=>{const f=fog(z);return`rgb(${r+(205-r)*f|0},${g+(209-g)*f|0},${b+(212-b)*f|0})`};
-  const quad=(xa,xb,z1,z2,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(480+xa*F/z1,Y(z1));x.lineTo(480+xb*F/z1,Y(z1));x.lineTo(480+xb*F/z2,Y(z2));x.lineTo(480+xa*F/z2,Y(z2));x.fill()};
-  return{el:c,step(now){t=now%16;d=t<9?60-t*5.6:t<13?9.6:9.6+(t-13)*18;
+  const quad=(xa,xb,z1,z2,col)=>{x.fillStyle=col;x.beginPath();xa-=o;xb-=o;x.moveTo(480+xa*F/z1,Y(z1));x.lineTo(480+xb*F/z1,Y(z1));x.lineTo(480+xb*F/z2,Y(z2));x.lineTo(480+xa*F/z2,Y(z2));x.fill()};
+  return{el:c,step(now){t=now%24;const country=!steer&&now%48>=24||steer&&!paint,mark=paint&&!country;
+    d=t<9?60-t*5.6:t<13?9.6:9.6+(t-13)*18;
+    o=steer?steer(now):t<15?0:t<18?-.95*(t-15)/3:t<19?-.95:t<21?-.95*(21-t)/2:0;   // drifts left, then returns
     x.fillStyle='rgb(205,209,212)';x.fillRect(0,0,960,540);
-    for(let z=120;z>3;z*=.93){const n=z*.93;quad(-60,60,z,n,mix(70,88,52,z));quad(-5.2,5.2,z,n,mix(58,60,64,z))}
+    for(let z=120;z>3;z*=.93){const n=z*.93;quad(-60,60,z,n,mix(70,88,52,z));if(country)quad(-1.95,2.6,z,n,mix(74,72,70,z));else quad(-2.3,5.7,z,n,mix(58,60,64,z));if(mark){quad(-1.82,-1.68,z,n,mix(235,235,225,z));quad(5.18,5.32,z,n,mix(235,235,225,z))}}
     const off=(now*7)%6;
-    for(let z=90-off;z>4;z-=6){quad(-1.95,-1.8,z+2,Math.max(z,3.2),mix(235,235,225,z));
-      for(const s of[-7,7]){const X=480+s*F/z,g=F/z;x.fillStyle=mix(62,48,34,z);x.fillRect(X-.15*g,Y(z)-3.4*g,.3*g,3.4*g);x.fillStyle=mix(34,62,34,z);x.beginPath();x.arc(X,Y(z)-3.9*g,1.5*g,0,7);x.fill()}}
-    const g=F/d,L=480-.85*g,T=Y(d)-1.5*g;x.fillStyle=mix(150,34,30,d);x.fillRect(L,T+.5*g,1.7*g,.8*g);x.fillStyle=mix(110,26,24,d);x.fillRect(L+.2*g,T,1.3*g,.55*g);
+    for(let z=90-off;z>4;z-=6){if(mark)quad(1.68,1.82,z+2,Math.max(z,3.2),mix(235,235,225,z));
+      for(const s of[-5,8.5]){if(country)for(const [b,w] of[[-2.5,.5],[3.2,.55]]){const G=F/z;x.fillStyle=mix(44+(z*7|0)%14,78,36,z);x.beginPath();x.arc(480+(b-o)*G,Y(z)-.25*G,w*G,0,7);x.fill()}
+      const X=480+(s-o)*F/z,g=F/z;x.fillStyle=mix(62,48,34,z);x.fillRect(X-.15*g,Y(z)-3.4*g,.3*g,3.4*g);x.fillStyle=mix(34,62,34,z);x.beginPath();x.arc(X,Y(z)-3.9*g,1.5*g,0,7);x.fill()}}
+    const g=F/d,L=480-(.85+o)*g,T=Y(d)-1.5*g;x.fillStyle=mix(150,34,30,d);x.fillRect(L,T+.5*g,1.7*g,.8*g);x.fillStyle=mix(110,26,24,d);x.fillRect(L+.2*g,T,1.3*g,.55*g);
     x.fillStyle=mix(30,38,46,d);x.fillRect(L+.3*g,T+.1*g,1.1*g,.36*g);x.fillStyle=mix(15,15,16,d);x.fillRect(L+.1*g,T+1.25*g,.3*g,.25*g);x.fillRect(L+1.3*g,T+1.25*g,.3*g,.25*g);
     x.fillStyle=mix(255,70,50,d*.6);x.fillRect(L+.05*g,T+.65*g,.3*g,.18*g);x.fillRect(L+1.35*g,T+.65*g,.3*g,.18*g);
-  },objects(){const g=F/d;return d<45?[{class:'car',score:.8,b:[(480-.85*g)/960,(Y(d)-1.5*g)/540,1.7*g/960,1.5*g/540]}]:[]}};
+  },objects(){const g=F/d;return d<45?[{class:'car',score:.8,b:[(480-(.85+o)*g)/960,(Y(d)-1.5*g)/540,1.7*g/960,1.5*g/540]}]:[]}};
 }
 
 /* ---------- main loop ---------- */
 let running=false,kmh=null,gpsAt=0,watch=null,lock=null,stream=null,url=null,lastT=-1,lastMove=0,frame=0,fpsT=0,fps=0,denseSince=0,blindSince=0,startAt=0;
 const vid=$('vid');
 function size(w,h){const s=Math.min(1,1280/Math.max(w,h));view.width=over.width=Math.round(w*s);view.height=over.height=Math.round(h*s);
-  const q=480/Math.max(w,h);det.width=Math.round(w*q);det.height=Math.round(h*q);initHaze(w,h)}
+  const q=480/Math.max(w,h);det.width=Math.round(w*q);det.height=Math.round(h*q);initHaze(w,h);initLane(w,h)}
 function loop(){
   if(!running) return; requestAnimationFrame(loop);
   const now=performance.now()/1000; let src=vid;
@@ -291,9 +427,10 @@ function loop(){
     if(Math.abs(vid.videoWidth/vid.videoHeight-view.width/view.height)>.01)size(vid.videoWidth,vid.videoHeight);
     if(vid.currentTime===lastT){stale(now);return} lastT=vid.currentTime;lastMove=now}
   if(frame++%2===0) computeHaze(src);
-  const every=demo?.12:.15; wantDet=!demo&&!!model&&!detBusy&&now-fpsDet>every;
+  const every=demo?.12:.15; wantDet=!demo&&!!model&&!detBusy&&now-fpsDet>every; wantLane=now-laneT>.1;
   try{render(src)}catch(e){fatal(e.message);return}
   if(demo?now-fpsDet>every:wantDet){fpsDet=now;detect(now)}
+  if(wantLane){laneT=now;laneStep(now);edgeStep(now)}
   drawOver();
   fps++; if(now-fpsT>1){hud(now);fps=0;fpsT=now}
 }
@@ -304,7 +441,7 @@ function hud(now){
   $('speed').firstChild.textContent=kmh===null?'--':Math.round(kmh);
   const blind=contrast<.022,dense=fogScore>.55;
   $('fog').textContent=blind?'Camera cannot see':dense?'Dense fog':fogScore>.25?'Fog':'Light or no fog';
-  $('stat').textContent=(demo?'Demo':modelState==='ready'?'Object alerts on':modelState==='loading'?'Object alerts loading':'Object alerts OFF')+' · '+fps+' fps';
+  $('stat').textContent=(demo?'Demo':modelState==='ready'?'Object alerts on':modelState==='loading'?'Object alerts loading':'Object alerts OFF')+' · '+(laneOn()?'Lane lines':edgeOn()?'Road edge':'No lane or edge')+' · '+fps+' fps';
   blindSince=blind?blindSince||now:0;denseSince=dense?denseSince||now:0;
   if(now-startAt<4) return;
   if(blindSince&&now-blindSince>2) say('blind',2,{},20);
@@ -312,8 +449,10 @@ function hud(now){
   else if(denseSince&&now-denseSince>2) say('dense',1,{},60);
   if(!demo&&modelState==='off') say('nodet',2,{},120);
 }
+const now0=()=>performance.now()/1000;
 function drawOver(){
   const W=over.width,H=over.height,u=Math.max(W,H)/1280;octx.clearRect(0,0,W,H);
+  if(sides&&now0()-lastMove<1.5)drawLanes(W,H,u);
   octx.font=`700 ${30*u}px system-ui`;octx.textBaseline='bottom';
   for(const o of boxes){const [x,y,w,h]=o.b;octx.lineWidth=(o.path?6:2)*u;octx.strokeStyle=o.path?'#ffd02e':'rgba(241,243,239,.7)';octx.strokeRect(x*W,y*H,w*W,h*H);
     if(o.path){const s=OBJ[o.c][$('lang').value==='hi'?2:1]+' ~'+Math.round(o.d)+' m',tw=octx.measureText(s).width+16*u,ty=Math.max(38*u,y*H);
@@ -327,7 +466,8 @@ for(const e of['pointerdown','keydown','input'])$('drive').addEventListener(e,wa
 
 /* ---------- start and stop ---------- */
 async function begin(kind,file){
-  $('err').hidden=true;
+  $('err').hidden=true;roll0=null;lean=0;
+  try{window.DeviceMotionEvent?.requestPermission?.().catch(()=>{})}catch{}   // iPhone asks once; used only to sense leaning
   try{audio??=new (window.AudioContext||webkitAudioContext)();audio.resume()}catch{}
   lastSaid={};speakingPri=0;say('on',1);           // spoken inside the tap, so phones allow later speech
   try{
@@ -358,6 +498,7 @@ function fatal(m){end();gl=null;showErr(m);beep(3)}
 $('go').onclick=()=>begin('cam');$('demo').onclick=()=>begin('demo');$('stop').onclick=end;
 $('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)begin('file',f)};
 $('cmp').onclick=e=>{compare=!compare;e.currentTarget.setAttribute('aria-pressed',compare)};
+$('dark').onclick=e=>{const d=$('drive').classList.toggle('dark');e.currentTarget.setAttribute('aria-pressed',d)};
 $('mute').onclick=e=>{muted=!muted;e.currentTarget.setAttribute('aria-pressed',muted);e.currentTarget.textContent=muted?'Muted':'Mute';if(muted)window.speechSynthesis?.cancel()};
 </script>
 </body>
